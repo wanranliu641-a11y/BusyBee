@@ -1,55 +1,77 @@
 // src/pages/AssetAdd.jsx
 import { useState } from 'react';
 
-export default function AssetAdd({ onBack }) {
+export default function AssetAdd({ onBack, currentUserId }) {
   const [formData, setFormData] = useState({
     title: '',
     price: '',
     category: '日用品',
     condition: '九成新',
     description: '',
-    img: '📦', 
+    img: '📦',
+    publishOption: '闲置',
   });
+
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleFileChange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) {
+      alert('图片不能超过 5MB');
+      return;
+    }
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+  };
+
   const handleSubmit = (e) => {
-    if (e) e.preventDefault(); 
-    
+    if (e) e.preventDefault();
+
     if (!formData.title || !formData.price) {
       alert('请填写物品名称和价格！');
       return;
     }
 
-    const dataToSend = {
-      title: formData.title,
-      price: formData.price,
-      category: formData.category,
-      item_condition: formData.condition, 
-      img: formData.img
-    };
+    const uid = currentUserId || Number(localStorage.getItem('currentUserId') || 1);
+
+    const formDataToSend = new FormData();
+    formDataToSend.append('title', formData.title);
+    formDataToSend.append('price', formData.price);
+    formDataToSend.append('category', formData.category);
+    formDataToSend.append('item_condition', formData.condition);
+    formDataToSend.append('publishOption', formData.publishOption);
+    formDataToSend.append('userId', uid);
+
+    if (file) {
+      formDataToSend.append('image', file);
+    } else {
+      formDataToSend.append('img', formData.img || '📦');
+    }
 
     fetch('http://localhost:3000/api/assets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(dataToSend)
+      body: formDataToSend
     })
-    .then(res => res.json())
-    .then(data => {
-      if (data.success) {
-        alert('🎉 保存成功！数据已经存入数据库了。');
-        onBack(); 
-      } else {
-        alert('保存失败: ' + (data.error || '未知错误'));
-      }
-    })
-    .catch(err => {
-      console.error(err);
-      alert('网络请求失败，请检查后端是否启动');
-    });
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          alert('🎉 保存成功！');
+          onBack();
+        } else {
+          alert('保存失败: ' + (data.error || data.message || '未知错误'));
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert('网络请求失败，请检查后端是否启动');
+      });
   };
 
   return (
@@ -62,11 +84,23 @@ export default function AssetAdd({ onBack }) {
       </div>
 
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-        
-        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center justify-center h-40 border-dashed border-2 border-gray-200 hover:border-[#D96C4A] transition-colors cursor-pointer">
-          <span className="text-4xl mb-2">{formData.img}</span>
-          <p className="text-sm text-gray-500">点击上传物品图片 (暂用 Emoji 占位)</p>
-        </div>
+
+        <label className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center justify-center h-40 border-dashed border-2 border-gray-200 hover:border-[#D96C4A] transition-colors cursor-pointer overflow-hidden">
+          {preview ? (
+            <img src={preview} alt="预览" className="w-full h-full object-cover rounded-lg" />
+          ) : (
+            <>
+              <span className="text-4xl mb-2">{formData.img}</span>
+              <p className="text-sm text-gray-500">点击上传物品图片</p>
+            </>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+        </label>
 
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-2">
           <label className="text-sm font-bold text-gray-700">物品名称 <span className="text-red-500">*</span></label>
@@ -85,14 +119,16 @@ export default function AssetAdd({ onBack }) {
             <label className="text-sm font-bold text-gray-700">出售价格 (¥) <span className="text-red-500">*</span></label>
             <input
               type="number"
+              step="0.01"
+              min="0"
               name="price"
               value={formData.price}
               onChange={handleChange}
               placeholder="0.00"
-              className="w-full bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm outline-none focus:border-[#D96C4A] focus:ring-1 focus:ring-[#D96C4A]/20"
+              className="w-full bg-gray-50 border border-gray-200 rounded-lg px-4 py-2 text-sm outline-none focus:border-[#D96C4A] focus:ring-1 focus:ring-[#D96C4A]/20 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
-          
+
           <div className="flex-1 bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-2">
             <label className="text-sm font-bold text-gray-700">物品分类</label>
             <select
@@ -107,7 +143,6 @@ export default function AssetAdd({ onBack }) {
               <option value="电子">电子</option>
               <option value="周边">周边</option>
               <option value="体育用品">体育用品</option>
-              {/* 🌟 新增的分类选项 */}
               <option value="食品">食品</option>
               <option value="美妆">美妆</option>
               <option value="其他">其他</option>
@@ -124,14 +159,42 @@ export default function AssetAdd({ onBack }) {
                 type="button"
                 onClick={() => setFormData(prev => ({ ...prev, condition: cond }))}
                 className={`px-4 py-1.5 rounded-full text-sm border transition-colors ${
-                  formData.condition === cond 
-                    ? 'bg-[#D96C4A] text-white border-[#D96C4A]' 
+                  formData.condition === cond
+                    ? 'bg-[#D96C4A] text-white border-[#D96C4A]'
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                 }`}
               >
                 {cond}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-3">
+          <label className="text-sm font-bold text-gray-700">发布去向</label>
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="radio"
+                name="publishOption"
+                value="闲置"
+                checked={formData.publishOption === '闲置'}
+                onChange={handleChange}
+                className="w-4 h-4 text-[#D96C4A] focus:ring-[#D96C4A]"
+              />
+              仅存入资产库 (不公开)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="radio"
+                name="publishOption"
+                value="已发布"
+                checked={formData.publishOption === '已发布'}
+                onChange={handleChange}
+                className="w-4 h-4 text-[#D96C4A] focus:ring-[#D96C4A]"
+              />
+              直接发布到广场
+            </label>
           </div>
         </div>
 
@@ -149,7 +212,7 @@ export default function AssetAdd({ onBack }) {
       </form>
 
       <div className="p-4 bg-white border-t border-gray-100 shrink-0">
-        <button 
+        <button
           onClick={handleSubmit}
           className="w-full bg-[#D96C4A] text-white font-bold py-3 rounded-full shadow-lg hover:bg-[#c45a3b] transition-colors"
         >
