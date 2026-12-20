@@ -1,5 +1,6 @@
 // src/pages/Mine.jsx
 import { useState, useEffect } from 'react';
+import TaskChat from './community/TaskChat';
 
 const TASK_COLOR_MAP = {
   '代取快递': 'bg-blue-100 text-blue-600',
@@ -15,6 +16,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
   const [assets, setAssets] = useState([]);
   const [records, setRecords] = useState({ published: [], taken: [] });
   const [errorMsg, setErrorMsg] = useState('');
+  const [chatTask, setChatTask] = useState(null);
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -119,6 +121,10 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
 
   if (!userInfo) {
     return <div className="p-6 text-sm text-gray-400">加载中...</div>;
+  }
+
+  if (chatTask) {
+    return <TaskChat task={chatTask} currentUserId={currentUserId} onBack={() => setChatTask(null)} />;
   }
 
   const handleEditNickname = () => {
@@ -289,13 +295,24 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
                         <p className="text-xs text-gray-400 mt-0.5">悬赏: ¥{rec.reward}</p>
                       </div>
                     </div>
-                    <span
-                      className={`text-xs font-bold ${
-                        rec.status === '已完成' ? 'text-gray-400' : 'text-[#D96C4A]'
-                      }`}
-                    >
-                      {rec.status}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {rec.taker_id != null && (
+                        <button
+                          type="button"
+                          onClick={() => setChatTask(rec)}
+                          className="text-[10px] text-[#D96C4A] bg-orange-50 border border-orange-200 px-2 py-1 rounded-full"
+                        >
+                          私聊
+                        </button>
+                      )}
+                      <span
+                        className={`text-xs font-bold ${
+                          rec.status === '已完成' ? 'text-gray-400' : 'text-[#D96C4A]'
+                        }`}
+                      >
+                        {rec.status}
+                      </span>
+                    </div>
                   </div>
                 ))
               )}
@@ -326,7 +343,16 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
                         <p className="text-xs text-gray-400 mt-0.5">报酬: ¥{rec.reward}</p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-blue-500">{rec.status}</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setChatTask(rec)}
+                        className="text-[10px] text-[#D96C4A] bg-orange-50 border border-orange-200 px-2 py-1 rounded-full"
+                      >
+                        私聊
+                      </button>
+                      <span className="text-xs font-bold text-blue-500">{rec.status}</span>
+                    </div>
                   </div>
                 ))
               )}

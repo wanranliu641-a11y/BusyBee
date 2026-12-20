@@ -5,7 +5,7 @@ const path = require('path');
 const DATA_FILE = path.join(__dirname, 'data.json');
 const EXAMPLE_FILE = path.join(__dirname, 'data.example.json');
 
-const TABLES = ['users', 'assets', 'posts', 'tasks', 'messages'];
+const TABLES = ['users', 'assets', 'posts', 'tasks', 'messages', 'chats'];
 
 const DEFAULT_DATA = {
   users: [],
@@ -13,6 +13,7 @@ const DEFAULT_DATA = {
   posts: [],
   tasks: [],
   messages: [],
+  chats: [],
 };
 
 // 初始化数据文件：不存在时从 data.example.json 复制，示例文件缺失则创建空结构

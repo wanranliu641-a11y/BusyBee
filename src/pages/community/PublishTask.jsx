@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const TYPES = [
   { key: 'pickup', label: '代取快递', hint: '帮取件送到宿舍' },
@@ -14,15 +14,84 @@ const TYPE_TO_DB = {
   other: '其他求助',
 };
 
+const MAX_IMAGES = 6;
+const MAX_SIZE = 5 * 1024 * 1024;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+
 export default function PublishTask({ currentUserId }) {
   const [selectedType, setSelectedType] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [images, setImages] = useState([]);
   const [form, setForm] = useState({
     title: '', reward: '', station: '', link: '', quota: '', description: '',
   });
 
+  const fileInputRef = useRef(null);
+  const nextImageIdRef = useRef(1);
+  const objectUrlsRef = useRef([]);
+
+  useEffect(() => {
+    return () => {
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlsRef.current = [];
+    };
+  }, []);
+
   const updateField = (key) => (e) => {
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
+  };
+
+  const handleImageChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+
+    const available = MAX_IMAGES - images.length;
+    if (available <= 0) {
+      alert(`最多上传 ${MAX_IMAGES} 张图片`);
+      return;
+    }
+
+    const accepted = [];
+    for (const file of files) {
+      if (accepted.length >= available) {
+        alert(`最多上传 ${MAX_IMAGES} 张图片`);
+        break;
+      }
+      if (!IMAGE_EXT_RE.test(file.name)) {
+        alert(`「${file.name}」仅支持 jpg / png / webp 格式，已跳过`);
+        continue;
+      }
+      if (file.size > MAX_SIZE) {
+        alert(`「${file.name}」超过 5MB，已跳过`);
+        continue;
+      }
+      accepted.push(file);
+    }
+    if (!accepted.length) return;
+
+    const additions = accepted.map((file) => {
+      const id = nextImageIdRef.current++;
+      const url = URL.createObjectURL(file);
+      objectUrlsRef.current.push(url);
+      return { id, file, url, name: file.name };
+    });
+    setImages((list) => [...list, ...additions]);
+  };
+
+  const handleRemoveImage = (id) => {
+    const target = images.find((img) => img.id === id);
+    if (target) {
+      URL.revokeObjectURL(target.url);
+      objectUrlsRef.current = objectUrlsRef.current.filter((url) => url !== target.url);
+    }
+    setImages((list) => list.filter((img) => img.id !== id));
+  };
+
+  const clearImages = () => {
+    images.forEach((img) => URL.revokeObjectURL(img.url));
+    objectUrlsRef.current = [];
+    setImages([]);
   };
 
   const handlePublish = async () => {
@@ -49,12 +118,15 @@ export default function PublishTask({ currentUserId }) {
       role: 'publisher',
     };
 
+    const formData = new FormData();
+    Object.entries(payload).forEach(([key, value]) => formData.append(key, String(value)));
+    images.forEach((img) => formData.append('image', img.file));
+
     try {
       setSubmitting(true);
       const res = await fetch('http://localhost:3000/api/tasks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: formData,
       });
       const json = await res.json();
 
@@ -63,6 +135,7 @@ export default function PublishTask({ currentUserId }) {
       alert('发布成功！');
       setForm({ title: '', reward: '', station: '', link: '', quota: '', description: '' });
       setSelectedType('');
+      clearImages();
     } catch (err) {
       alert(`发布失败：${err.message}`);
     } finally {
@@ -143,6 +216,89 @@ export default function PublishTask({ currentUserId }) {
               <div>
                 <label className="block text-xs text-gray-500 mb-1.5">任务描述</label>
                 <textarea rows="4" value={form.description} onChange={updateField('description')} placeholder="补充时间、地点、要求等信息" className={`${inputClass} resize-none`} />
+              </div>
+
+              {/* 任务图片 */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs text-gray-500">任务图片（选填，最多 {MAX_IMAGES} 张）</label>
+                  {images.length > 0 && (
+                    <span className="text-[11px] text-gray-400">{images.length}/{MAX_IMAGES}</span>
+                  )}
+                </div>
+
+                {images.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full rounded-2xl border-2 border-dashed border-gray-200 bg-white py-7 flex flex-col items-center justify-center gap-1.5 text-gray-400 transition-colors hover:border-blue-300 hover:bg-blue-50/40 hover:text-blue-500"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-7 h-7"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <path d="M21 15l-5-5L5 21" />
+                    </svg>
+                    <span className="text-xs text-gray-500">点击上传图片</span>
+                    <span className="text-[11px] text-gray-400">支持 jpg / png / webp，单张不超过 5MB</span>
+                  </button>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {images.map((img) => (
+                      <div
+                        key={img.id}
+                        className="relative aspect-square rounded-xl overflow-hidden bg-white border border-gray-200"
+                      >
+                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(img.id)}
+                          aria-label={`删除 ${img.name}`}
+                          className="absolute right-1.5 top-1.5 w-5 h-5 rounded-full bg-black/55 text-white text-sm leading-none flex items-center justify-center hover:bg-black/75 transition-colors"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+
+                    {images.length < MAX_IMAGES && (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="aspect-square rounded-xl border-2 border-dashed border-gray-200 bg-white flex flex-col items-center justify-center gap-1 text-gray-400 transition-colors hover:border-blue-300 hover:bg-blue-50/40 hover:text-blue-500"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-5 h-5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        >
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                        <span className="text-[10px]">继续添加</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="hidden"
+                  onChange={handleImageChange}
+                />
               </div>
             </div>
           )}
