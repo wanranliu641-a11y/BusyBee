@@ -1,2 +1,4 @@
 node_modules/
 database.db
+data.json
+data.json.*.tmp
