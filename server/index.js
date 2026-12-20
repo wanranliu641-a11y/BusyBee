@@ -2,7 +2,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const pool = require('./db');
+const store = require('./store');
 const upload = require('./middleware/upload');
 
 const app = express();
@@ -21,17 +21,21 @@ app.post('/api/login', (req, res) => {
     return res.status(400).json({ message: '手机号和密码不能为空' });
   }
 
-  pool.query(
-    'SELECT id, nickname, dorm, credit_score FROM User WHERE phone = ? AND password = ?',
-    [phone, password],
-    (err, results) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!results.length) {
-        return res.status(401).json({ message: '手机号或密码错误' });
-      }
-      res.json({ success: true, user: results[0] });
-    }
-  );
+  const users = store.getTable('users');
+  const user = users.find((u) => u.phone === phone && u.password === password);
+  if (!user) {
+    return res.status(401).json({ message: '手机号或密码错误' });
+  }
+
+  res.json({
+    success: true,
+    user: {
+      id: user.id,
+      nickname: user.nickname,
+      dorm: user.dorm,
+      credit_score: user.credit_score,
+    },
+  });
 });
 
 // ==========================================
@@ -39,10 +43,11 @@ app.post('/api/login', (req, res) => {
 // ==========================================
 app.get('/api/user/info', (req, res) => {
   const userId = Number(req.query.userId || 1);
-  pool.query('SELECT * FROM User WHERE id = ?', [userId], (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(results[0] || null);
-  });
+  const user = store.getTable('users').find((u) => u.id === userId);
+  if (!user) return res.json(null);
+
+  const { password, ...safeUser } = user;
+  res.json(safeUser);
 });
 
 // ==========================================
@@ -52,10 +57,11 @@ app.put('/api/user/info', (req, res) => {
   const { nickname, userId } = req.body;
   if (!nickname) return res.status(400).json({ message: '昵称不能为空' });
 
-  pool.query('UPDATE User SET nickname = ? WHERE id = ?', [nickname, Number(userId || 1)], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ success: true, message: '修改成功' });
-  });
+  const uid = Number(userId || 1);
+  store.updateTable('users', (users) =>
+    users.map((u) => (u.id === uid ? { ...u, nickname } : u))
+  );
+  res.json({ success: true, message: '修改成功' });
 });
 
 // ==========================================
@@ -63,32 +69,35 @@ app.put('/api/user/info', (req, res) => {
 // ==========================================
 app.get('/api/plaza', (req, res) => {
   const { category, keyword } = req.query;
+  const { assets, users, posts } = store.readData();
 
-  let sql = `
-    SELECT Post.id AS post_id, Asset.id AS asset_id, Asset.title, Asset.price,
-           Asset.item_condition as \`condition\`, Asset.img, Asset.category, User.dorm as location
-    FROM Post
-    JOIN Asset ON Post.asset_id = Asset.id
-    JOIN User ON Post.user_id = User.id
-    WHERE Asset.status = '已发布'
-  `;
-  const params = [];
+  const assetMap = new Map(assets.map((a) => [a.id, a]));
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const kw = keyword ? String(keyword).toLowerCase() : '';
 
-  if (category && category !== '全部') {
-    sql += ' AND Asset.category = ?';
-    params.push(category);
-  }
-  if (keyword) {
-    sql += ' AND Asset.title LIKE ?';
-    params.push(`%${keyword}%`);
-  }
+  const results = [...posts]
+    .sort((a, b) => b.id - a.id)
+    .map((post) => {
+      const asset = assetMap.get(post.asset_id);
+      const owner = userMap.get(post.user_id);
+      if (!asset || !owner || asset.status !== '已发布') return null;
+      if (category && category !== '全部' && asset.category !== category) return null;
+      if (kw && !String(asset.title).toLowerCase().includes(kw)) return null;
 
-  sql += ' ORDER BY Post.id DESC';
+      return {
+        post_id: post.id,
+        asset_id: asset.id,
+        title: asset.title,
+        price: asset.price,
+        condition: asset.item_condition,
+        img: asset.img,
+        category: asset.category,
+        location: owner.dorm,
+      };
+    })
+    .filter(Boolean);
 
-  pool.query(sql, params, (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(results);
-  });
+  res.json(results);
 });
 
 // ==========================================
@@ -105,25 +114,30 @@ app.post('/api/assets', upload.single('image'), (req, res) => {
   const status = publishOption || '闲置';
   const img = req.file ? `/uploads/${req.file.filename}` : (req.body.img || '📦');
 
-  const sql = `
-    INSERT INTO Asset (user_id, title, price, category, item_condition, status, img) 
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `;
-  const params = [uid, title, price, category, item_condition, status, img];
+  const data = store.readData();
+  const assetId = store.nextId(data.assets);
 
-  pool.query(sql, params, (err, results) => {
-    if (err) return res.status(500).json({ success: false, error: err.message });
-
-    const assetId = results.insertId;
-    if (status === '已发布') {
-      pool.query('INSERT INTO Post (asset_id, user_id) VALUES (?, ?)', [assetId, uid], (postErr) => {
-        if (postErr) return res.status(500).json({ success: false, error: postErr.message });
-        res.json({ success: true, id: assetId, img });
-      });
-    } else {
-      res.json({ success: true, id: assetId, img });
-    }
+  data.assets.push({
+    id: assetId,
+    user_id: uid,
+    title,
+    price,
+    category: category ?? null,
+    item_condition: item_condition ?? null,
+    status,
+    img,
   });
+
+  if (status === '已发布') {
+    data.posts.push({
+      id: store.nextId(data.posts),
+      asset_id: assetId,
+      user_id: uid,
+    });
+  }
+
+  store.writeData(data);
+  res.json({ success: true, id: assetId, img });
 });
 
 // ==========================================
@@ -131,10 +145,11 @@ app.post('/api/assets', upload.single('image'), (req, res) => {
 // ==========================================
 app.get('/api/assets', (req, res) => {
   const userId = Number(req.query.userId || 1);
-  pool.query('SELECT * FROM Asset WHERE user_id = ? ORDER BY id DESC', [userId], (err, results) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(results);
-  });
+  const results = store
+    .getTable('assets')
+    .filter((asset) => Number(asset.user_id) === userId)
+    .sort((a, b) => b.id - a.id);
+  res.json(results);
 });
 
 // ==========================================
@@ -142,31 +157,36 @@ app.get('/api/assets', (req, res) => {
 // ==========================================
 app.put('/api/assets/:id', (req, res) => {
   const { status } = req.body;
-  pool.query('UPDATE Asset SET status = ? WHERE id = ?', [status, req.params.id], (err) => {
-    if (err) return res.status(500).json({ success: false, error: err.message });
+  const assetId = Number(req.params.id);
 
-    if (status === '已发布') {
-      pool.query('SELECT * FROM Post WHERE asset_id = ?', [req.params.id], (err2, rows) => {
-        if (rows.length === 0) {
-          pool.query('INSERT INTO Post (asset_id, user_id) VALUES (?, 1)', [req.params.id]);
-        }
-      });
-    }
-    res.json({ success: true });
-  });
+  const data = store.readData();
+  const asset = data.assets.find((a) => a.id === assetId);
+  if (asset) asset.status = status;
+
+  if (status === '已发布' && !data.posts.some((p) => p.asset_id === assetId)) {
+    data.posts.push({
+      id: store.nextId(data.posts),
+      asset_id: assetId,
+      user_id: 1,
+    });
+  }
+
+  store.writeData(data);
+  res.json({ success: true });
 });
 
 // ==========================================
 // 7. 删除资产
 // ==========================================
 app.delete('/api/assets/:id', (req, res) => {
-  pool.query('DELETE FROM Post WHERE asset_id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: err.message });
-    pool.query('DELETE FROM Asset WHERE id = ?', [req.params.id], (err2) => {
-      if (err2) return res.status(500).json({ error: err2.message });
-      res.json({ success: true });
-    });
-  });
+  const assetId = Number(req.params.id);
+
+  const data = store.readData();
+  data.posts = data.posts.filter((p) => p.asset_id !== assetId);
+  data.assets = data.assets.filter((a) => a.id !== assetId);
+  store.writeData(data);
+
+  res.json({ success: true });
 });
 
 // ==========================================
@@ -174,18 +194,16 @@ app.delete('/api/assets/:id', (req, res) => {
 // ==========================================
 app.get('/api/my/records', (req, res) => {
   const userId = Number(req.query.userId || 1);
+  const tasks = store.getTable('tasks');
 
-  const sqlPublished = `SELECT * FROM tasks WHERE publisher_id = ? ORDER BY id DESC`;
-  const sqlTaken = `SELECT * FROM tasks WHERE taker_id = ? ORDER BY id DESC`;
+  const published = tasks
+    .filter((t) => Number(t.publisher_id) === userId)
+    .sort((a, b) => b.id - a.id);
+  const taken = tasks
+    .filter((t) => t.taker_id != null && Number(t.taker_id) === userId)
+    .sort((a, b) => b.id - a.id);
 
-  pool.query(sqlPublished, [userId], (err, published) => {
-    if (err) return res.status(500).json({ error: err.message });
-
-    pool.query(sqlTaken, [userId], (err2, taken) => {
-      if (err2) return res.status(500).json({ error: err2.message });
-      res.json({ published, taken });
-    });
-  });
+  res.json({ published, taken });
 });
 
 // ==========================================
@@ -193,97 +211,77 @@ app.get('/api/my/records', (req, res) => {
 // ==========================================
 app.get('/api/tasks', (req, res) => {
   const { type } = req.query;
-  let sql = 'SELECT * FROM tasks';
-  const params = [];
-  if (type && type !== '全部') {
-    sql += ' WHERE type = ?';
-    params.push(type);
-  }
-  pool.query(sql, params, (err, results) => {
-    if (err) return res.status(500).json({ message: err.message });
-    res.json({ code: 200, data: results });
-  });
+  const tasks = store.getTable('tasks');
+  const results = type && type !== '全部' ? tasks.filter((t) => t.type === type) : tasks;
+  res.json({ code: 200, data: results });
 });
 
 app.post('/api/tasks', (req, res) => {
   const { type, title, description, reward, publisher, publisher_id } = req.body || {};
   if (!type || !title) return res.status(400).json({ message: '类型和标题不能为空' });
 
-  const sql = `INSERT INTO tasks (type, title, description, reward, publisher, publisher_id, status, role)
-               VALUES (?, ?, ?, ?, ?, ?, '待接单', 'publisher')`;
-  const params = [
+  const data = store.readData();
+  data.tasks.push({
+    id: store.nextId(data.tasks),
     type,
     title,
-    description || '',
-    reward || '',
-    publisher || '6号楼-666',
-    Number(publisher_id || 1)
-  ];
-
-  pool.query(sql, params, (err) => {
-    if (err) return res.status(500).json({ message: err.message });
-    res.json({ code: 200, message: '发布成功' });
+    description: description || '',
+    reward: reward || '',
+    publisher: publisher || '6号楼-666',
+    publisher_id: Number(publisher_id || 1),
+    status: '待接单',
+    role: 'publisher',
+    taker_id: null,
   });
+  store.writeData(data);
+
+  res.json({ code: 200, message: '发布成功' });
 });
 
 app.put('/api/tasks/:id/take', (req, res) => {
   const { taker_id } = req.body || {};
-  pool.query(
-    'UPDATE tasks SET role = ?, status = ?, taker_id = ? WHERE id = ?',
-    ['taker', '进行中', Number(taker_id || 1), req.params.id],
-    (err) => {
-      if (err) return res.status(500).json({ message: err.message });
-      res.json({ success: true });
-    }
+  const taskId = Number(req.params.id);
+
+  store.updateTable('tasks', (tasks) =>
+    tasks.map((t) =>
+      t.id === taskId
+        ? { ...t, role: 'taker', status: '进行中', taker_id: Number(taker_id || 1) }
+        : t
+    )
   );
+
+  res.json({ success: true });
 });
 
 // ==========================================
 // 10. 留言板接口（多用户 + 隐私隔离）
 // ==========================================
 app.get('/api/messages/:assetId', (req, res) => {
-  const assetId = req.params.assetId;
+  const assetId = Number(req.params.assetId);
   const viewerId = Number(req.query.viewerId || 1);
 
-  pool.query(
-    'SELECT user_id FROM Asset WHERE id = ?',
-    [assetId],
-    (err, assetRows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!assetRows.length) return res.status(404).json({ message: '物品不存在' });
+  const data = store.readData();
+  const asset = data.assets.find((a) => a.id === assetId);
+  if (!asset) return res.status(404).json({ message: '物品不存在' });
 
-      const ownerId = assetRows[0].user_id;
+  const ownerId = Number(asset.user_id);
+  const userMap = new Map(data.users.map((u) => [u.id, u]));
 
-      if (viewerId === ownerId) {
-        pool.query(
-          `SELECT m.*, u.nickname AS sender_name
-           FROM messages m
-           LEFT JOIN User u ON u.id = m.user_id
-           WHERE m.asset_id = ?
-           ORDER BY m.id DESC`,
-          [assetId],
-          (err2, rows) => {
-            if (err2) return res.status(500).json({ error: err2.message });
-            res.json(rows);
-          }
-        );
-      } else {
-        pool.query(
-          `SELECT m.*, u.nickname AS sender_name
-           FROM messages m
-           LEFT JOIN User u ON u.id = m.user_id
-           WHERE m.asset_id = ?
-             AND (m.user_id = ? OR m.receiver_id = ?)
-           ORDER BY m.id DESC`,
-          [assetId, viewerId, viewerId],
-          (err2, rows) => {
-            if (err2) return res.status(500).json({ error: err2.message });
-            res.json(rows);
-          }
-        );
-      }
-    }
-  );
+  const rows = data.messages
+    .filter((m) => Number(m.asset_id) === assetId)
+    .filter(
+      (m) =>
+        viewerId === ownerId ||
+        Number(m.user_id) === viewerId ||
+        Number(m.receiver_id) === viewerId
+    )
+    .sort((a, b) => b.id - a.id)
+    .map((m) => ({
+      ...m,
+      sender_name: userMap.get(Number(m.user_id))?.nickname ?? null,
+    }));
+
+  res.json(rows);
 });
 
 app.post('/api/messages', (req, res) => {
@@ -292,34 +290,38 @@ app.post('/api/messages', (req, res) => {
     return res.status(400).json({ message: '参数错误' });
   }
 
-  pool.query(
-    'SELECT user_id FROM Asset WHERE id = ?',
-    [asset_id],
-    (err, assetRows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      if (!assetRows.length) return res.status(404).json({ message: '物品不存在' });
+  const data = store.readData();
+  const assetId = Number(asset_id);
+  const senderId = Number(sender_id);
+  const asset = data.assets.find((a) => a.id === assetId);
+  if (!asset) return res.status(404).json({ message: '物品不存在' });
 
-      const receiverId = assetRows[0].user_id;
+  const receiverId = Number(asset.user_id);
+  if (senderId === receiverId) {
+    return res.status(400).json({ message: '不能给自己的物品留言' });
+  }
 
-      if (Number(sender_id) === receiverId) {
-        return res.status(400).json({ message: '不能给自己的物品留言' });
-      }
+  data.messages.push({
+    id: store.nextId(data.messages),
+    asset_id: assetId,
+    user_id: senderId,
+    receiver_id: receiverId,
+    content,
+  });
+  store.writeData(data);
 
-      pool.query(
-        'INSERT INTO messages (asset_id, user_id, receiver_id, content) VALUES (?, ?, ?, ?)',
-        [asset_id, sender_id, receiverId, content],
-        (err2) => {
-          if (err2) return res.status(500).json({ error: err2.message });
-          res.json({ success: true });
-        }
-      );
-    }
-  );
+  res.json({ success: true });
 });
 
 // ==========================================
 // 启动服务器
 // ==========================================
+const created = store.init();
+if (created) {
+  console.log(`📄 已创建数据文件：${store.DATA_FILE}`);
+}
+console.log(`✅ JSON 存储已就绪：${store.DATA_FILE}`);
+
 const PORT = 3000;
 app.listen(PORT, () => {
   console.log(`🚀 后端服务器运行在 http://localhost:${PORT}`);
