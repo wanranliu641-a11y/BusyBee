@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const TYPES = [
   { key: 'pickup', label: '代取快递', hint: '帮取件送到宿舍' },
-  { key: 'carpool', label: '拼车/拼单', hint: '一起出行或团购' },
+  { key: 'carpool', label: '拼车拼单', hint: '一起出行或团购' },
   { key: 'survey', label: '问卷/实验', hint: '收集数据、招募被试' },
   { key: 'other', label: '其他求助', hint: '其他校园互助' },
 ];

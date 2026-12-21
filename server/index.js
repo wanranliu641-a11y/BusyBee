@@ -13,7 +13,21 @@ app.use(express.json());
 // 静态托管上传的图片
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// 统一任务返回结构：补齐图片字段，兼容旧数据
+// 任务分类统一枚举：代取快递 / 拼车拼单 / 问卷/实验 / 其他求助
+// 兼容历史数据/旧前端使用的短分类值
+const LEGACY_TASK_TYPE_MAP = {
+  '代取': '代取快递',
+  '拼车': '拼车拼单',
+  '问卷': '问卷/实验',
+  '其他': '其他求助',
+};
+
+function normalizeTaskType(type) {
+  const value = typeof type === 'string' ? type.trim() : '';
+  return LEGACY_TASK_TYPE_MAP[value] || value;
+}
+
+// 统一任务返回结构：补齐图片字段与确认/申诉字段，兼容旧数据
 function normalizeTask(task) {
   if (!task) return task;
   const images = Array.isArray(task.images)
@@ -22,7 +36,79 @@ function normalizeTask(task) {
   const confirmImages = Array.isArray(task.confirm_images)
     ? task.confirm_images
     : (task.confirm_image ? [task.confirm_image] : []);
-  return { ...task, images, confirm_images: confirmImages };
+  const defaultConfirmStatus = task.status === '已完成' ? '已确认' : '待确认';
+  return {
+    ...task,
+    images,
+    confirm_images: confirmImages,
+    confirm_status: task.confirm_status || defaultConfirmStatus,
+    reject_reason: task.reject_reason || '',
+    reject_images: Array.isArray(task.reject_images) ? task.reject_images : [],
+    rejected_at: task.rejected_at || null,
+    appeal_reason: task.appeal_reason || '',
+    appeal_images: Array.isArray(task.appeal_images) ? task.appeal_images : [],
+    appealed_at: task.appealed_at || null,
+    appeal_result: task.appeal_result || null,
+    appeal_resolve_note: task.appeal_resolve_note || '',
+    appeal_resolved_at: task.appeal_resolved_at || null,
+  };
+}
+
+// 统一私聊消息结构：历史消息缺少 is_read 时按已读处理，新消息显式写 false
+function normalizeChat(chat) {
+  if (!chat) return chat;
+  return {
+    ...chat,
+    is_read: chat.is_read === undefined ? true : Boolean(chat.is_read),
+    read_at: chat.read_at || null,
+  };
+}
+
+function isChatUnread(chat) {
+  return chat.is_read === false;
+}
+
+// 统计某用户在各任务下的未读私聊数量：{ [taskId]: count }
+function buildUnreadMap(chats, userId) {
+  const map = {};
+  if (!userId) return map;
+  (Array.isArray(chats) ? chats : []).forEach((chat) => {
+    if (
+      Number(chat.receiver_id) === Number(userId) &&
+      isChatUnread(chat) &&
+      chat.task_id != null
+    ) {
+      const key = String(chat.task_id);
+      map[key] = (map[key] || 0) + 1;
+    }
+  });
+  return map;
+}
+
+function attachUnread(task, unreadMap) {
+  const normalized = normalizeTask(task);
+  const count = unreadMap && task ? Number(unreadMap[String(task.id)]) || 0 : 0;
+  return { ...normalized, unread_count: count };
+}
+
+// 合并 multer 上传图片与 body.images 传入的图片路径
+function collectUploadedImagePaths(files, bodyImages) {
+  const fromFiles = (Array.isArray(files) ? files : []).map((file) => `/uploads/${file.filename}`);
+  let fromBody = [];
+  if (Array.isArray(bodyImages)) {
+    fromBody = bodyImages;
+  } else if (typeof bodyImages === 'string' && bodyImages.trim()) {
+    try {
+      const parsed = JSON.parse(bodyImages);
+      if (Array.isArray(parsed)) fromBody = parsed;
+    } catch {
+      fromBody = [];
+    }
+  }
+  return [
+    ...fromFiles,
+    ...fromBody.filter((p) => typeof p === 'string' && p.startsWith('/uploads/')),
+  ];
 }
 
 // 删除已上传的确认图片
@@ -226,7 +312,9 @@ app.delete('/api/assets/:id', (req, res) => {
 // ==========================================
 app.get('/api/my/records', (req, res) => {
   const userId = Number(req.query.userId || 1);
-  const tasks = store.getTable('tasks');
+  const data = store.readData();
+  const tasks = data.tasks;
+  const unreadMap = buildUnreadMap(data.chats, userId);
 
   const published = tasks
     .filter((t) => Number(t.publisher_id) === userId)
@@ -236,8 +324,8 @@ app.get('/api/my/records', (req, res) => {
     .sort((a, b) => b.id - a.id);
 
   res.json({
-    published: published.map(normalizeTask),
-    taken: taken.map(normalizeTask),
+    published: published.map((t) => attachUnread(t, unreadMap)),
+    taken: taken.map((t) => attachUnread(t, unreadMap)),
   });
 });
 
@@ -246,16 +334,26 @@ app.get('/api/my/records', (req, res) => {
 // ==========================================
 app.get('/api/tasks', (req, res) => {
   const { type } = req.query;
-  const tasks = store.getTable('tasks');
-  const results = type && type !== '全部' ? tasks.filter((t) => t.type === type) : tasks;
-  res.json({ code: 200, data: results.map(normalizeTask) });
+  const userId = Number(req.query.userId || req.query.viewerId || 0);
+  const data = store.readData();
+  const tasks = data.tasks;
+  const unreadMap = buildUnreadMap(data.chats, userId);
+  const requestedType = normalizeTaskType(type);
+  const results =
+    requestedType && requestedType !== '全部'
+      ? tasks.filter((t) => normalizeTaskType(t.type) === requestedType)
+      : tasks;
+  res.json({ code: 200, data: results.map((t) => attachUnread(t, unreadMap)) });
 });
 
 app.get('/api/tasks/:id', (req, res) => {
   const taskId = Number(req.params.id);
-  const task = store.getTable('tasks').find((t) => t.id === taskId);
+  const userId = Number(req.query.userId || req.query.viewerId || 0);
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
   if (!task) return res.status(404).json({ message: '任务不存在' });
-  res.json({ code: 200, data: normalizeTask(task) });
+  const unreadMap = buildUnreadMap(data.chats, userId);
+  res.json({ code: 200, data: attachUnread(task, unreadMap) });
 });
 
 app.post('/api/tasks', upload.array('image', 9), (req, res) => {
@@ -266,12 +364,13 @@ app.post('/api/tasks', upload.array('image', 9), (req, res) => {
     return res.status(400).json({ message: '类型和标题不能为空' });
   }
 
+  const normalizedType = normalizeTaskType(type);
   const images = files.map((file) => `/uploads/${file.filename}`);
 
   const data = store.readData();
   data.tasks.push({
     id: store.nextId(data.tasks),
-    type,
+    type: normalizedType,
     title,
     description: description || '',
     reward: reward || '',
@@ -344,6 +443,156 @@ app.delete('/api/tasks/:id/confirm-images', (req, res) => {
   res.json({ success: true, confirm_images: task.confirm_images });
 });
 
+// ==========================================
+// 9.1 确认流程：发布者拒绝凭证 / 接单者申诉 / 发布者处理申诉
+// ==========================================
+app.post('/api/tasks/:id/reject', upload.array('image', 9), (req, res) => {
+  const taskId = Number(req.params.id);
+  const files = Array.isArray(req.files) ? req.files : [];
+  const cleanupFiles = () => files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
+  const { userId, reason } = req.body || {};
+  const uid = Number(userId || 0);
+  const text = String(reason ?? '').trim();
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) {
+    cleanupFiles();
+    return res.status(404).json({ success: false, message: '任务不存在' });
+  }
+  if (!uid || Number(task.publisher_id) !== uid) {
+    cleanupFiles();
+    return res.status(403).json({ success: false, message: '仅任务发布者可拒绝完成凭证' });
+  }
+  if (task.taker_id == null || Number(task.taker_id) <= 0) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '任务尚未被接单，不能拒绝' });
+  }
+  if (!text) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '请填写拒绝理由' });
+  }
+  if (task.status === '已拒绝' || task.confirm_status === '维持拒绝') {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '该任务已拒绝，不能重复拒绝' });
+  }
+  if (task.status === '申诉中') {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '申诉处理中，不能重复拒绝' });
+  }
+  if (task.status !== '进行中') {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '当前任务状态不可拒绝' });
+  }
+
+  Object.assign(task, {
+    confirm_status: '已拒绝',
+    status: '已拒绝',
+    reject_reason: text,
+    reject_images: collectUploadedImagePaths(files, req.body.images),
+    rejected_at: new Date().toISOString(),
+    appeal_reason: '',
+    appeal_images: [],
+    appealed_at: null,
+    appeal_result: null,
+    appeal_resolve_note: '',
+    appeal_resolved_at: null,
+  });
+  store.writeData(data);
+
+  res.json({ success: true, message: '已拒绝该凭证', data: normalizeTask(task) });
+});
+
+app.post('/api/tasks/:id/appeal', upload.array('image', 9), (req, res) => {
+  const taskId = Number(req.params.id);
+  const files = Array.isArray(req.files) ? req.files : [];
+  const cleanupFiles = () => files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
+  const { userId, reason } = req.body || {};
+  const uid = Number(userId || 0);
+  const text = String(reason ?? '').trim();
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) {
+    cleanupFiles();
+    return res.status(404).json({ success: false, message: '任务不存在' });
+  }
+  if (!uid || task.taker_id == null || Number(task.taker_id) !== uid) {
+    cleanupFiles();
+    return res.status(403).json({ success: false, message: '仅任务接单者可发起申诉' });
+  }
+  if (task.appeal_reason || task.appeal_result || task.status === '申诉中') {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '该任务已申诉过，不能重复申诉' });
+  }
+  if (task.status !== '已拒绝' || (task.confirm_status && task.confirm_status !== '已拒绝')) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '当前任务状态不可申诉' });
+  }
+  if (!text) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '请填写申诉说明' });
+  }
+
+  Object.assign(task, {
+    confirm_status: '申诉中',
+    status: '申诉中',
+    appeal_reason: text,
+    appeal_images: collectUploadedImagePaths(files, req.body.images),
+    appealed_at: new Date().toISOString(),
+    appeal_result: null,
+    appeal_resolve_note: '',
+    appeal_resolved_at: null,
+  });
+  store.writeData(data);
+
+  res.json({ success: true, message: '申诉已提交', data: normalizeTask(task) });
+});
+
+app.post('/api/tasks/:id/appeal/resolve', (req, res) => {
+  const taskId = Number(req.params.id);
+  const { userId, action, note } = req.body || {};
+  const uid = Number(userId || 0);
+
+  if (action !== '维持拒绝' && action !== '重新确认') {
+    return res.status(400).json({ success: false, message: '无效的处理动作' });
+  }
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+  if (!uid || Number(task.publisher_id) !== uid) {
+    return res.status(403).json({ success: false, message: '仅任务发布者可处理申诉' });
+  }
+  if (task.status !== '申诉中' || task.confirm_status !== '申诉中') {
+    return res.status(400).json({ success: false, message: '当前没有待处理的申诉' });
+  }
+
+  const now = new Date().toISOString();
+  if (action === '维持拒绝') {
+    Object.assign(task, {
+      confirm_status: '维持拒绝',
+      status: '已拒绝',
+      appeal_result: '维持拒绝',
+    });
+  } else {
+    Object.assign(task, {
+      confirm_status: '已确认',
+      status: '已完成',
+      appeal_result: '重新确认',
+    });
+  }
+  task.appeal_resolve_note = String(note ?? '').trim();
+  task.appeal_resolved_at = now;
+  store.writeData(data);
+
+  res.json({
+    success: true,
+    message: action === '维持拒绝' ? '已维持拒绝' : '已重新确认完成',
+    data: normalizeTask(task),
+  });
+});
+
 app.get('/api/tasks/:id/chats', (req, res) => {
   const taskId = Number(req.params.id);
   const viewerId = Number(req.query.viewerId || 0);
@@ -356,10 +605,68 @@ app.get('/api/tasks/:id/chats', (req, res) => {
   if (!isTaken) return res.status(403).json({ message: '任务尚未接单，暂不能私聊' });
   if (!isParticipant) return res.status(403).json({ message: '无权查看该任务私聊' });
 
+  // 拉取消息时将发给当前用户（viewerId）的消息标记为已读
+  let changed = false;
+  const now = new Date().toISOString();
+  data.chats.forEach((c) => {
+    if (
+      Number(c.task_id) === taskId &&
+      Number(c.receiver_id) === viewerId &&
+      isChatUnread(c)
+    ) {
+      c.is_read = true;
+      c.read_at = now;
+      changed = true;
+    }
+  });
+  if (changed) store.writeData(data);
+
   const chats = data.chats
     .filter((c) => Number(c.task_id) === taskId)
-    .sort((a, b) => a.id - b.id);
+    .sort((a, b) => a.id - b.id)
+    .map(normalizeChat);
   res.json(chats);
+});
+
+// 某用户所有任务的未读私聊数（按 task_id 分组）
+app.get('/api/chats/unread', (req, res) => {
+  const userId = Number(req.query.userId || 0);
+  if (!userId) return res.status(400).json({ message: '缺少 userId' });
+  const data = store.readData();
+  const byTask = buildUnreadMap(data.chats, userId);
+  const total = Object.values(byTask).reduce((sum, n) => sum + n, 0);
+  res.json({ total, by_task: byTask });
+});
+
+// 显式标记某任务下发给当前用户的私聊为已读
+app.post('/api/chats/:taskId/read', (req, res) => {
+  const taskId = Number(req.params.taskId);
+  const userId = Number(req.body?.userId || 0);
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+
+  const { isTaken, isParticipant } = getTaskChatAccess(task, userId);
+  if (!isTaken) return res.status(403).json({ success: false, message: '任务尚未接单，暂不能私聊' });
+  if (!isParticipant) return res.status(403).json({ success: false, message: '无权操作该任务私聊' });
+
+  let marked = 0;
+  const now = new Date().toISOString();
+  data.chats.forEach((c) => {
+    if (
+      Number(c.task_id) === taskId &&
+      Number(c.receiver_id) === userId &&
+      isChatUnread(c)
+    ) {
+      c.is_read = true;
+      c.read_at = now;
+      marked += 1;
+    }
+  });
+  if (marked > 0) store.writeData(data);
+
+  res.json({ success: true, marked, unread_count: 0 });
 });
 
 app.post('/api/tasks/:id/chats', (req, res) => {
@@ -384,11 +691,13 @@ app.post('/api/tasks/:id/chats', (req, res) => {
     receiver_id: uid === publisherId ? takerId : publisherId,
     content: text,
     createdAt: new Date().toISOString(),
+    is_read: false,
+    read_at: null,
   };
   data.chats.push(chat);
   store.writeData(data);
 
-  res.json({ success: true, chat });
+  res.json({ success: true, chat: normalizeChat(chat) });
 });
 
 // ==========================================

@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import TaskConfirm from './TaskConfirm';
 import TaskChat from './TaskChat';
+import TaskAppealPanel from './TaskAppeal';
 
 const STATUS_STYLE = {
   '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
   '进行中': 'bg-emerald-50 text-emerald-600 border-emerald-100',
   '已完成': 'bg-gray-100 text-gray-500 border-gray-200',
+  '已拒绝': 'bg-red-50 text-red-600 border-red-100',
+  '申诉中': 'bg-orange-50 text-orange-600 border-orange-100',
 };
 
 const DEFAULT_STATUS_STYLE = 'bg-gray-50 text-gray-500 border-gray-200';
@@ -22,26 +25,71 @@ function isImagePath(value) {
   return typeof value === 'string' && (/^\/uploads\//.test(value) || /^https?:\/\//.test(value));
 }
 
-export default function TaskDetail({ task, onBack, currentUserId }) {
+export default function TaskDetail({ task: initialTask, onBack, currentUserId }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [taking, setTaking] = useState(false);
+  const [takerInfo, setTakerInfo] = useState(null);
+  const [latestTask, setLatestTask] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const task = latestTask || initialTask;
+  const takerId = task?.taker_id != null ? Number(task.taker_id) : null;
+
+  // 拉取最新任务状态（确认 / 拒绝 / 申诉结果）
+  useEffect(() => {
+    const id = initialTask?.id;
+    if (!id) return;
+    let cancelled = false;
+    const params = currentUserId ? `?userId=${currentUserId}` : '';
+    fetch(`http://localhost:3000/api/tasks/${id}${params}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        const detail = json.data ?? json;
+        if (detail) setLatestTask(detail);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTask?.id, currentUserId, refreshKey]);
+
+  useEffect(() => {
+    if (!takerId) return;
+    let cancelled = false;
+    fetch(`http://localhost:3000/api/user/info?userId=${takerId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setTakerInfo(data && data.nickname ? data : null);
+      })
+      .catch(() => {
+        if (!cancelled) setTakerInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [takerId]);
 
   if (!task) {
     return (
       <div className="flex flex-col h-full bg-[#FDFBF7]">
-        <div className="grid grid-cols-3 items-center px-4 py-3.5 bg-white border-b border-gray-100 shrink-0">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="justify-self-start text-gray-600 text-sm font-bold flex items-center gap-1 hover:text-[#D96C4A] transition-colors"
-            >
-              <span className="text-lg leading-none">←</span> 返回
-            </button>
-          )}
-          <h2 className="text-center text-base font-bold text-gray-800">任务详情</h2>
-          <span />
+        <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
+          <div className="w-16 shrink-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="text-gray-600 text-sm font-medium flex items-center gap-1 whitespace-nowrap hover:text-[#D96C4A] transition-colors"
+              >
+                <span className="text-base leading-none">←</span> 返回
+              </button>
+            )}
+          </div>
+          <h2 className="flex-1 min-w-0 text-center text-base font-bold text-gray-800 whitespace-nowrap truncate">
+            任务详情
+          </h2>
+          <span className="w-16 shrink-0" aria-hidden="true" />
         </div>
         <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
           <div className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center text-2xl text-gray-300">?</div>
@@ -52,21 +100,49 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
   }
 
   if (showConfirm) {
-    return <TaskConfirm task={task} onClose={() => setShowConfirm(false)} />;
+    return (
+      <TaskConfirm
+        task={task}
+        currentUserId={currentUserId}
+        onClose={() => {
+          setShowConfirm(false);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+    );
   }
 
   if (showChat) {
-    return <TaskChat task={task} currentUserId={currentUserId} onBack={() => setShowChat(false)} />;
+    return (
+      <TaskChat
+        task={task}
+        currentUserId={currentUserId}
+        onBack={() => {
+          setShowChat(false);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+    );
   }
 
   const status = task.status || '待接单';
   const isTaken = status !== '待接单' || task.taker_id != null;
   const isMine = isTaken && Boolean(currentUserId) && Number(task.taker_id) === Number(currentUserId);
-  const actionLabel = status === '已完成' ? '任务已完成' : isMine ? '已接单（我的接单）' : '已接单';
+  const actionLabel =
+    status === '已完成'
+      ? '任务已完成'
+      : status === '已拒绝'
+        ? '凭证已被拒绝'
+        : status === '申诉中'
+          ? '申诉处理中'
+          : isMine
+            ? '已接单（我的接单）'
+            : '已接单';
 
   const isPublisher = Boolean(currentUserId) && Number(task.publisher_id) === Number(currentUserId);
   const isTaker = Boolean(currentUserId) && task.taker_id != null && Number(task.taker_id) === Number(currentUserId);
   const canChat = isTaken && (isPublisher || isTaker);
+  const unreadCount = Number(task.unread_count) || 0;
 
   const rawImages = task.images ?? task.image ?? task.img;
   const taskImages = rawImages ? (Array.isArray(rawImages) ? rawImages.filter(Boolean) : [rawImages]) : [];
@@ -104,16 +180,20 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
   return (
     <div className="flex flex-col h-full bg-[#FDFBF7]">
       {/* 顶部导航 */}
-      <div className="grid grid-cols-3 items-center px-4 py-3.5 bg-white border-b border-gray-100 shrink-0">
-        <button
-          type="button"
-          onClick={onBack}
-          className="justify-self-start text-gray-600 text-sm font-bold flex items-center gap-1 hover:text-[#D96C4A] transition-colors"
-        >
-          <span className="text-lg leading-none">←</span> 返回
-        </button>
-        <h2 className="text-center text-base font-bold text-gray-800">任务详情</h2>
-        <span />
+      <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
+        <div className="w-16 shrink-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-gray-600 text-sm font-medium flex items-center gap-1 whitespace-nowrap hover:text-[#D96C4A] transition-colors"
+          >
+            <span className="text-base leading-none">←</span> 返回
+          </button>
+        </div>
+        <h2 className="flex-1 min-w-0 text-center text-base font-bold text-gray-800 whitespace-nowrap truncate">
+          任务详情
+        </h2>
+        <span className="w-16 shrink-0" aria-hidden="true" />
       </div>
 
       {/* 内容区 */}
@@ -133,13 +213,13 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
             </span>
           </div>
 
-          <h1 className="mt-3 text-base font-semibold text-gray-800 leading-relaxed break-words">
+          <h1 className="mt-3 text-lg font-bold text-gray-800 leading-snug break-words">
             {task.title}
           </h1>
 
           <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-orange-50/60 px-4 py-3">
             <span className="shrink-0 text-xs text-gray-500">悬赏报酬</span>
-            <span className="text-2xl font-bold text-[#D96C4A] leading-none text-right break-all">
+            <span className="text-xl font-bold text-[#D96C4A] leading-none text-right break-all">
               {task.reward || '面议'}
             </span>
           </div>
@@ -147,12 +227,29 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
           <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 shrink-0 rounded-full bg-[#D96C4A] text-white text-sm font-bold flex items-center justify-center">
-                B
+                {task.publisher?.[0] || '发'}
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-gray-400">发布者</p>
                 <p className="text-sm font-medium text-gray-700 mt-0.5 truncate">{task.publisher || '未知'}</p>
               </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 shrink-0 rounded-full bg-emerald-500 text-white text-sm font-bold flex items-center justify-center">
+                {takerInfo?.nickname?.[0] || '接'}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-gray-400">接单者</p>
+                <p className="text-sm font-medium text-gray-700 mt-0.5 truncate">
+                  {takerId
+                    ? `${takerInfo?.nickname || `用户#${takerId}`}${takerInfo?.dorm ? `（${takerInfo.dorm}）` : ''}`
+                    : '暂无人接单'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="shrink-0 text-gray-400">任务状态</span>
+              <span className="text-gray-600 text-right">{status}</span>
             </div>
             <div className="flex items-center justify-between gap-3 text-xs">
               <span className="shrink-0 text-gray-400">发布时间</span>
@@ -164,7 +261,7 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
         {/* 任务描述 */}
         <section className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
           <h2 className="text-sm font-bold text-gray-800 mb-2">任务描述</h2>
-          <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap break-words">
+          <p className="text-sm text-gray-600 leading-6 whitespace-pre-wrap break-words">
             {task.description || '暂无任务描述'}
           </p>
         </section>
@@ -197,6 +294,13 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
             </div>
           </section>
         )}
+
+        {/* 拒绝 / 申诉记录与操作 */}
+        <TaskAppealPanel
+          task={task}
+          currentUserId={currentUserId}
+          onTaskUpdate={(updated) => setLatestTask(updated)}
+        />
       </main>
 
       {/* 底部操作区 */}
@@ -214,7 +318,7 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
               <button
                 type="button"
                 onClick={() => setShowChat(true)}
-                className="w-full rounded-full py-3.5 text-base font-bold bg-[#D96C4A] text-white shadow-lg shadow-[#D96C4A]/20 hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors flex items-center justify-center gap-2"
+                className="w-full h-12 rounded-full text-sm font-bold bg-[#D96C4A] text-white shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors flex items-center justify-center gap-2"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -228,6 +332,11 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 </svg>
                 私聊{isPublisher ? '接单者' : '发布者'}
+                {unreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-[#D96C4A] text-[11px] font-bold flex items-center justify-center">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </button>
             ) : (
               <p className="text-center text-[11px] text-gray-400 leading-relaxed">
@@ -235,12 +344,16 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
               </p>
             )}
           </>
+        ) : isPublisher ? (
+          <p className="flex items-center justify-center h-12 text-center text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-full">
+            我发布的任务，等待其他同学接单
+          </p>
         ) : (
           <button
             type="button"
             onClick={handleTakeTask}
             disabled={taking}
-            className="w-full rounded-full py-3.5 text-base font-bold bg-[#D96C4A] text-white shadow-lg shadow-[#D96C4A]/20 hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors disabled:opacity-70"
+            className="w-full h-12 rounded-full text-sm font-bold bg-[#D96C4A] text-white shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors disabled:opacity-70"
           >
             {taking ? '接单中...' : '立即接单'}
           </button>
@@ -249,7 +362,7 @@ export default function TaskDetail({ task, onBack, currentUserId }) {
         <button
           type="button"
           onClick={() => setShowConfirm(true)}
-          className="mt-2.5 w-full text-center text-xs text-gray-400 hover:text-[#D96C4A] underline underline-offset-2 transition-colors"
+          className="mt-2 w-full py-1 text-center text-xs text-gray-400 hover:text-[#D96C4A] transition-colors"
         >
           去任务确认中心（演示）
         </button>

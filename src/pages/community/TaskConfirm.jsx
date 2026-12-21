@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import TaskAppealPanel, { RejectDialog } from './TaskAppeal';
 
 const DEFAULT_TASK = {
   title: '帮拿菜鸟驿站大件',
@@ -10,6 +11,26 @@ const API_BASE = 'http://localhost:3000';
 const MAX_PROOFS = 3;
 const MAX_SIZE = 5 * 1024 * 1024;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+
+const STATUS_STYLE = {
+  '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
+  '进行中': 'bg-emerald-50 text-emerald-600 border-emerald-100',
+  '已完成': 'bg-gray-100 text-gray-500 border-gray-200',
+  '已拒绝': 'bg-red-50 text-red-600 border-red-100',
+  '申诉中': 'bg-orange-50 text-orange-600 border-orange-100',
+  '待确认': 'bg-amber-50 text-amber-600 border-amber-100',
+  '已确认': 'bg-emerald-50 text-emerald-600 border-emerald-100',
+  '维持拒绝': 'bg-red-50 text-red-600 border-red-100',
+};
+const DEFAULT_STATUS_STYLE = 'bg-gray-50 text-gray-500 border-gray-200';
+
+function formatDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 function toProof(path) {
   return {
@@ -75,14 +96,14 @@ function PlaceholderIcon({ className }) {
   );
 }
 
-export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
-  // 'taker' = 状态A（接单者视角），'publisher' = 状态B（发布者视角）
-  const [view, setView] = useState('taker');
+export default function TaskConfirm({ task = DEFAULT_TASK, currentUserId, onClose }) {
+  const [detailTask, setDetailTask] = useState(task);
   const [proofs, setProofs] = useState(() => {
     const initial = Array.isArray(task.confirm_images) ? task.confirm_images.filter(Boolean) : [];
     return initial.map(toProof);
   });
   const [submitted, setSubmitted] = useState(false);
+  const [showReject, setShowReject] = useState(false);
 
   const inputRef = useRef(null);
   const nextIdRef = useRef(1);
@@ -101,7 +122,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
     };
   }, []);
 
-  // 进入确认中心时拉取最新任务详情，同步已保存的确认图片
+  // 进入确认中心时拉取最新任务详情，同步状态与已保存的确认图片
   useEffect(() => {
     if (!taskId) return;
     let cancelled = false;
@@ -111,6 +132,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
       .then((json) => {
         if (cancelled || !json) return;
         const detail = json.data ?? json;
+        setDetailTask(detail);
         const list = Array.isArray(detail?.confirm_images) ? detail.confirm_images.filter(Boolean) : [];
         setProofs((current) => {
           if (current.some((p) => p.status === 'uploading')) return current;
@@ -124,6 +146,23 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
     };
   }, [taskId]);
 
+  const currentTask = detailTask || task;
+  const status = currentTask.status || '待接单';
+  const confirmStatus =
+    currentTask.confirm_status || (status === '已完成' ? '已确认' : '待确认');
+
+  const isPublisher =
+    Boolean(currentUserId) && Number(currentTask.publisher_id) === Number(currentUserId);
+  const isTaker =
+    Boolean(currentUserId) &&
+    currentTask.taker_id != null &&
+    Number(currentTask.taker_id) === Number(currentUserId);
+  const roleLabel = isPublisher ? '发布者视角' : isTaker ? '接单者视角' : '仅查看';
+
+  const canEditProofs = isTaker && status === '进行中' && confirmStatus === '待确认';
+  const canReject =
+    isPublisher && status === '进行中' && currentTask.taker_id != null && Number(currentTask.taker_id) > 0;
+
   const uploading = proofs.some((p) => p.status === 'uploading');
   const uploadedCount = proofs.filter((p) => p.status === 'uploaded').length;
 
@@ -133,6 +172,10 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
     if (!files.length || uploading) return;
     if (!taskId) {
       alert('缺少任务信息，无法上传凭证');
+      return;
+    }
+    if (!canEditProofs) {
+      alert('当前任务状态不可上传凭证');
       return;
     }
 
@@ -215,6 +258,10 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
 
   const handleRemoveProof = async (proof) => {
     if (proof.status === 'uploading' || !proof.path || !taskId) return;
+    if (!canEditProofs) {
+      alert('当前任务状态不可删除凭证');
+      return;
+    }
     try {
       const res = await fetch(`${API_BASE}/api/tasks/${taskId}/confirm-images`, {
         method: 'DELETE',
@@ -264,195 +311,145 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
       ? '已提交，等待发布者确认'
       : '我已按要求完成，提交确认';
 
+  const proofGrid = (
+    <div className="mt-4 grid grid-cols-3 gap-2">
+      {proofs.map((proof) => (
+        <div
+          key={proof.key}
+          className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 border border-gray-200"
+        >
+          <ProofTile proof={proof} />
+          {canEditProofs && (
+            <button
+              type="button"
+              onClick={() => handleRemoveProof(proof)}
+              disabled={proof.status === 'uploading' || uploading}
+              aria-label={`删除 ${proof.name}`}
+              className="absolute right-1.5 top-1.5 w-5 h-5 rounded-full bg-black/55 text-white text-sm leading-none flex items-center justify-center hover:bg-black/75 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+
+      {canEditProofs && proofs.length < MAX_PROOFS && !uploading && (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="aspect-square rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex flex-col items-center justify-center gap-1 text-gray-400 transition-colors hover:border-[#D96C4A]/50 hover:bg-orange-50/40 hover:text-[#D96C4A]"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="w-5 h-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span className="text-[10px]">继续添加</span>
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col h-full bg-[#FDFBF7] text-left">
       {/* 顶部导航 */}
-      <div className="grid grid-cols-3 items-center px-4 py-3.5 bg-white border-b border-gray-100 shrink-0">
-        {onClose ? (
-          <button
-            type="button"
-            onClick={onClose}
-            className="justify-self-start text-gray-600 text-sm font-bold flex items-center gap-1 hover:text-[#D96C4A] transition-colors"
-          >
-            <span className="text-lg leading-none">←</span> 返回
-          </button>
-        ) : (
-          <span />
-        )}
-        <h2 className="text-center text-base font-bold text-gray-800">任务确认中心</h2>
-        <span />
+      <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
+        <div className="w-16 shrink-0">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-gray-600 text-sm font-medium flex items-center gap-1 whitespace-nowrap hover:text-[#D96C4A] transition-colors"
+            >
+              <span className="text-base leading-none">←</span> 返回
+            </button>
+          )}
+        </div>
+        <h2 className="flex-1 min-w-0 text-center text-base font-bold text-gray-800 whitespace-nowrap truncate">
+          任务确认中心
+        </h2>
+        <span className="w-16 shrink-0" aria-hidden="true" />
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-        {/* 演示用视角切换 */}
-        <div className="flex gap-1 bg-white p-1 rounded-full border border-gray-100 shadow-sm">
-          <button
-            type="button"
-            onClick={() => setView('taker')}
-            className={`flex-1 rounded-full py-2 text-xs font-medium transition-colors ${
-              view === 'taker' ? 'bg-[#D96C4A] text-white shadow-sm' : 'text-gray-500 hover:bg-gray-50'
-            }`}
-          >
-            接单者视角
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('publisher')}
-            className={`flex-1 rounded-full py-2 text-xs font-medium transition-colors ${
-              view === 'publisher' ? 'bg-[#D96C4A] text-white shadow-sm' : 'text-gray-500 hover:bg-gray-50'
-            }`}
-          >
-            发布者视角
-          </button>
+        {/* 当前身份 */}
+        <div className="flex items-center justify-between bg-white px-4 py-2.5 rounded-2xl border border-gray-100 shadow-sm">
+          <span className="text-xs text-gray-500">当前身份</span>
+          <span className="text-xs font-bold text-[#D96C4A]">{roleLabel}</span>
         </div>
 
         {/* 任务信息卡片 */}
         <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="bg-orange-50 text-[#D96C4A] text-xs font-medium px-2.5 py-1 rounded-lg">
-              {task.type || '其他求助'}
+            <span className="bg-orange-50 text-[#D96C4A] text-xs font-medium px-2.5 py-1 rounded-full">
+              {currentTask.type || '其他求助'}
             </span>
-            {task.status && (
-              <span className="bg-amber-50 text-amber-600 text-xs font-medium px-2.5 py-1 rounded-full border border-amber-100">
-                {task.status}
+            <span
+              className={`text-xs font-medium px-2.5 py-1 rounded-full border ${
+                STATUS_STYLE[status] || DEFAULT_STATUS_STYLE
+              }`}
+            >
+              {status}
+            </span>
+            {confirmStatus !== status && (
+              <span
+                className={`text-xs font-medium px-2.5 py-1 rounded-full border ${
+                  STATUS_STYLE[confirmStatus] || DEFAULT_STATUS_STYLE
+                }`}
+              >
+                {confirmStatus}
               </span>
             )}
           </div>
 
-          <h1 className="mt-3 text-base font-semibold text-gray-800 leading-relaxed break-words">
-            {task.title}
+          <h1 className="mt-3 text-lg font-bold text-gray-800 leading-snug break-words">
+            {currentTask.title}
           </h1>
 
-          <div className="mt-3 flex items-end justify-between gap-3">
+          <div className="mt-4 flex items-end justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs text-gray-400">发布者</p>
-              <p className="text-sm text-gray-700 mt-0.5 truncate">{task.publisher || '未知'}</p>
+              <p className="text-sm font-medium text-gray-700 mt-1 truncate">
+                {currentTask.publisher || '未知'}
+              </p>
+              {currentTask.createdAt && (
+                <p className="text-xs text-gray-400 mt-1.5">
+                  发布于 {formatDateTime(currentTask.createdAt)}
+                </p>
+              )}
             </div>
             <div className="shrink-0 text-right">
               <p className="text-xs text-gray-400">悬赏报酬</p>
-              <p className="text-2xl font-bold text-[#D96C4A] leading-none mt-1 break-all">
-                {task.reward || '面议'}
+              <p className="text-xl font-bold text-[#D96C4A] leading-none mt-1.5 break-all">
+                {currentTask.reward || '面议'}
               </p>
             </div>
           </div>
         </section>
 
-        {view === 'taker' ? (
-          <>
-            {/* 上传凭证 */}
-            <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-gray-800">上传完成凭证</h3>
-                  <p className="text-xs text-gray-400 mt-1">上传完成截图，方便发布者核验</p>
-                </div>
-                <span className="shrink-0 text-[11px] text-gray-400 mt-0.5">
-                  {uploading ? '上传中...' : `${uploadedCount}/${MAX_PROOFS} 已上传`}
-                </span>
-              </div>
+        {/* 任务描述 */}
+        {currentTask.description && (
+          <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <h2 className="text-sm font-bold text-gray-800 mb-2">任务描述</h2>
+            <p className="text-sm text-gray-600 leading-6 whitespace-pre-wrap break-words">
+              {currentTask.description}
+            </p>
+          </section>
+        )}
 
-              {proofs.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className="mt-4 w-full rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 py-8 flex flex-col items-center justify-center gap-2 text-gray-400 transition-colors hover:border-[#D96C4A]/50 hover:bg-orange-50/40 hover:text-[#D96C4A]"
-                >
-                  <UploadIcon className="w-8 h-8" />
-                  <span className="text-sm text-gray-500">上传截图</span>
-                  <span className="text-[11px] text-gray-400">点击选择图片，最多 {MAX_PROOFS} 张</span>
-                </button>
-              ) : (
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  {proofs.map((proof) => (
-                    <div
-                      key={proof.key}
-                      className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 border border-gray-200"
-                    >
-                      <ProofTile proof={proof} />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveProof(proof)}
-                        disabled={proof.status === 'uploading' || uploading}
-                        aria-label={`删除 ${proof.name}`}
-                        className="absolute right-1.5 top-1.5 w-5 h-5 rounded-full bg-black/55 text-white text-sm leading-none flex items-center justify-center hover:bg-black/75 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-
-                  {proofs.length < MAX_PROOFS && !uploading && (
-                    <button
-                      type="button"
-                      onClick={() => inputRef.current?.click()}
-                      className="aspect-square rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 flex flex-col items-center justify-center gap-1 text-gray-400 transition-colors hover:border-[#D96C4A]/50 hover:bg-orange-50/40 hover:text-[#D96C4A]"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      >
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
-                      <span className="text-[10px]">继续添加</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <input
-                ref={inputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                className="hidden"
-                onChange={handleSelectFiles}
-              />
-
-              <p className="mt-2.5 text-[11px] text-gray-400 leading-relaxed">
-                支持 jpg / png / webp，单张不超过 5MB；上传后保存到服务器，可删除后重新上传。
-              </p>
-            </section>
-
-            {/* 确认 / 取消操作 */}
-            {uploadedCount === 0 && !uploading && (
-              <p className="text-center text-[11px] text-gray-400">请先上传至少 1 张完成截图后再提交</p>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={uploading || (proofs.length === 0 && !submitted)}
-                className="flex-1 rounded-full py-3 text-sm font-semibold border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 active:bg-gray-100 transition-colors disabled:text-gray-300 disabled:cursor-not-allowed disabled:hover:bg-white"
-              >
-                {submitted ? '取消提交' : '取消并清空'}
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={uploading || submitted || uploadedCount === 0}
-                className={`flex-[2] rounded-full py-3 text-sm font-bold transition-colors ${
-                  submitted
-                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200 cursor-default'
-                    : 'bg-[#D96C4A] text-white shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] disabled:bg-[#e6b8a8] disabled:cursor-not-allowed disabled:shadow-none'
-                }`}
-              >
-                {submitLabel}
-              </button>
-            </div>
-          </>
-        ) : (
-          /* 发布者视角：核验凭证 + 发放/拒绝 */
+        {isPublisher ? (
+          /* 发布者视角：核验凭证 + 确认 / 拒绝 */
           <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-gray-800">接单者凭证</h3>
-                <p className="text-xs text-gray-400 mt-1">接单者提交凭证后，可在此核验并发放报酬</p>
+                <p className="text-xs text-gray-400 mt-1">接单者提交凭证后，可在此核验并确认或拒绝</p>
               </div>
               {proofs.length > 0 && (
                 <span className="shrink-0 text-[11px] text-gray-400 mt-0.5">
@@ -467,37 +464,164 @@ export default function TaskConfirm({ task = DEFAULT_TASK, onClose }) {
                 <span className="text-xs text-gray-400">接单者暂未上传凭证截图</span>
               </div>
             ) : (
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {proofs.map((proof) => (
-                  <div
-                    key={proof.key}
-                    className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 border border-gray-200"
-                  >
-                    <ProofTile proof={proof} />
-                  </div>
-                ))}
-              </div>
+              proofGrid
             )}
 
-            <div className="mt-4 pt-4 border-t border-gray-100 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => alert('已确认无误，报酬已发放')}
-                className="w-full rounded-full bg-emerald-500 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-600 active:bg-emerald-700"
-              >
-                确认无误，发放报酬
-              </button>
-              <button
-                type="button"
-                onClick={() => alert('已拒绝并提交申诉')}
-                className="w-full rounded-full border border-gray-200 bg-white py-3 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 active:bg-gray-100"
-              >
-                拒绝并申诉
-              </button>
+            {canReject ? (
+              <div className="mt-4 pt-4 border-t border-gray-100 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => alert('已确认无误，报酬已发放')}
+                  className="w-full h-12 rounded-full bg-emerald-500 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-600 active:bg-emerald-700"
+                >
+                  确认无误，发放报酬
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowReject(true)}
+                  className="w-full h-12 rounded-full border border-red-200 bg-white text-sm font-semibold text-red-500 transition-colors hover:bg-red-50 active:bg-red-100"
+                >
+                  拒绝并申诉
+                </button>
+              </div>
+            ) : (
+              <p className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400 text-center">
+                当前任务状态为「{status}」，不可再确认或拒绝
+              </p>
+            )}
+          </section>
+        ) : isTaker ? (
+          /* 接单者视角：上传完成凭证 */
+          <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-gray-800">上传完成凭证</h3>
+                <p className="text-xs text-gray-400 mt-1">上传完成截图，方便发布者核验</p>
+              </div>
+              <span className="shrink-0 text-[11px] text-gray-400 mt-0.5">
+                {uploading ? '上传中...' : `${uploadedCount}/${MAX_PROOFS} 已上传`}
+              </span>
             </div>
+
+            {proofs.length === 0 ? (
+              canEditProofs ? (
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="mt-4 w-full rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 py-8 flex flex-col items-center justify-center gap-2 text-gray-400 transition-colors hover:border-[#D96C4A]/50 hover:bg-orange-50/40 hover:text-[#D96C4A]"
+                >
+                  <UploadIcon className="w-8 h-8" />
+                  <span className="text-sm text-gray-500">上传截图</span>
+                  <span className="text-[11px] text-gray-400">
+                    点击选择图片，最多 {MAX_PROOFS} 张
+                  </span>
+                </button>
+              ) : (
+                <div className="mt-4 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/70 py-8 flex flex-col items-center justify-center gap-2">
+                  <PlaceholderIcon className="w-9 h-9 text-gray-300" />
+                  <span className="text-xs text-gray-400">暂无凭证截图</span>
+                </div>
+              )
+            ) : (
+              proofGrid
+            )}
+
+            {canEditProofs && (
+              <>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="hidden"
+                  onChange={handleSelectFiles}
+                />
+                <p className="mt-2.5 text-[11px] text-gray-400 leading-relaxed">
+                  支持 jpg / png / webp，单张不超过 5MB；上传后保存到服务器，可删除后重新上传。
+                </p>
+              </>
+            )}
+
+            {canEditProofs ? (
+              <>
+                {uploadedCount === 0 && !uploading && (
+                  <p className="text-center text-[11px] text-gray-400 mt-3">
+                    请先上传至少 1 张完成截图后再提交
+                  </p>
+                )}
+                <div className="flex gap-3 mt-4">
+                  <button
+                    type="button"
+                    onClick={handleCancel}
+                    disabled={uploading || (proofs.length === 0 && !submitted)}
+                    className="flex-1 h-12 rounded-full text-sm font-semibold border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 active:bg-gray-100 transition-colors disabled:text-gray-300 disabled:cursor-not-allowed disabled:hover:bg-white"
+                  >
+                    {submitted ? '取消提交' : '取消并清空'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={uploading || submitted || uploadedCount === 0}
+                    className={`flex-[2] h-12 rounded-full text-sm font-bold transition-colors ${
+                      submitted
+                        ? 'bg-emerald-50 text-emerald-600 border border-emerald-200 cursor-default'
+                        : 'bg-[#D96C4A] text-white shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] disabled:bg-[#e6b8a8] disabled:cursor-not-allowed disabled:shadow-none'
+                    }`}
+                  >
+                    {submitLabel}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400 text-center">
+                当前任务状态为「{status}」，暂不可修改凭证
+              </p>
+            )}
+          </section>
+        ) : (
+          /* 无关用户：只读查看凭证 */
+          <section className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-gray-800">接单者凭证</h3>
+                <p className="text-xs text-gray-400 mt-1">仅任务发布者与接单者可操作确认流程</p>
+              </div>
+              {proofs.length > 0 && (
+                <span className="shrink-0 text-[11px] text-gray-400 mt-0.5">
+                  {uploadedCount}/{proofs.length} 已上传
+                </span>
+              )}
+            </div>
+            {proofs.length === 0 ? (
+              <div className="mt-4 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50/70 py-8 flex flex-col items-center justify-center gap-2">
+                <PlaceholderIcon className="w-9 h-9 text-gray-300" />
+                <span className="text-xs text-gray-400">暂无凭证截图</span>
+              </div>
+            ) : (
+              proofGrid
+            )}
           </section>
         )}
+
+        {/* 拒绝 / 申诉记录与处理入口 */}
+        <TaskAppealPanel
+          task={currentTask}
+          currentUserId={currentUserId}
+          onTaskUpdate={(updated) => setDetailTask(updated)}
+        />
       </div>
+
+      {showReject && (
+        <RejectDialog
+          task={currentTask}
+          currentUserId={currentUserId}
+          onClose={() => setShowReject(false)}
+          onSuccess={(updated) => {
+            setShowReject(false);
+            setDetailTask(updated);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 
 const API_BASE = 'http://localhost:3000';
 
+const STATUS_STYLE = {
+  '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
+  '进行中': 'bg-emerald-50 text-emerald-600 border-emerald-100',
+  '已完成': 'bg-gray-100 text-gray-500 border-gray-200',
+  '已拒绝': 'bg-red-50 text-red-600 border-red-100',
+  '申诉中': 'bg-orange-50 text-orange-600 border-orange-100',
+};
+const DEFAULT_STATUS_STYLE = 'bg-gray-50 text-gray-500 border-gray-200';
+
 function formatTime(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -85,24 +94,54 @@ export default function TaskChat({ task, currentUserId, onBack }) {
 
   return (
     <div className="flex flex-col h-full bg-[#FDFBF7] text-left">
-      {/* 顶部：返回 + 任务标题 */}
+      {/* 顶部：返回 + 页面标题 */}
       <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
-        <button
-          type="button"
-          onClick={onBack}
-          className="shrink-0 text-gray-600 text-sm font-bold flex items-center gap-1 hover:text-[#D96C4A] transition-colors"
-        >
-          <span className="text-lg leading-none">←</span> 返回
-        </button>
-        <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-sm font-bold text-gray-800 truncate">{task?.title || '任务私聊'}</h1>
-          <p className="text-[11px] text-gray-400 mt-0.5">任务私聊 · 仅发布者与接单者可见</p>
+        <div className="w-16 shrink-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-gray-600 text-sm font-medium flex items-center gap-1 whitespace-nowrap hover:text-[#D96C4A] transition-colors"
+          >
+            <span className="text-base leading-none">←</span> 返回
+          </button>
         </div>
-        <span className="w-12 shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1 text-center">
+          <h2 className="text-base font-bold text-gray-800 whitespace-nowrap truncate">任务私聊</h2>
+          <p className="text-[11px] text-gray-400 mt-0.5 whitespace-nowrap">仅发布者与接单者可见</p>
+        </div>
+        <span className="w-16 shrink-0" aria-hidden="true" />
       </div>
 
       {/* 消息列表 */}
       <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        {task && (
+          <section className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="bg-orange-50 text-[#D96C4A] text-xs font-medium px-2.5 py-1 rounded-full">
+                {task.type || '其他求助'}
+              </span>
+              {task.status && (
+                <span
+                  className={`text-xs font-medium px-2.5 py-1 rounded-full border ${
+                    STATUS_STYLE[task.status] || DEFAULT_STATUS_STYLE
+                  }`}
+                >
+                  {task.status}
+                </span>
+              )}
+            </div>
+            <h1 className="mt-2.5 text-lg font-bold text-gray-800 leading-snug break-words">
+              {task.title}
+            </h1>
+            <div className="mt-3 flex items-center justify-between gap-3 text-xs text-gray-400">
+              <span className="truncate">发布者：{task.publisher || '未知'}</span>
+              {task.reward && (
+                <span className="shrink-0 font-bold text-[#D96C4A]">悬赏 {task.reward}</span>
+              )}
+            </div>
+          </section>
+        )}
+
         {loading && !displayError ? (
           <div className="flex flex-col items-center justify-center mt-20 gap-3 text-gray-400">
             <span className="w-7 h-7 rounded-full border-2 border-gray-200 border-t-[#D96C4A] animate-spin" />
@@ -158,13 +197,13 @@ export default function TaskChat({ task, currentUserId, onBack }) {
           }}
           placeholder={displayError ? '暂不可发送消息' : '输入消息...'}
           disabled={Boolean(displayError) || sending}
-          className="flex-1 min-w-0 bg-gray-100 rounded-full px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#D96C4A]/20 transition-all disabled:opacity-50"
+          className="flex-1 min-w-0 h-10 bg-gray-100 rounded-full px-4 text-sm outline-none focus:ring-2 focus:ring-[#D96C4A]/20 transition-all disabled:opacity-50"
         />
         <button
           type="button"
           onClick={handleSend}
           disabled={Boolean(displayError) || sending || !input.trim()}
-          className="shrink-0 bg-[#D96C4A] text-white text-sm font-bold px-5 py-2.5 rounded-full shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors disabled:bg-[#e6b8a8] disabled:cursor-not-allowed disabled:shadow-none"
+          className="shrink-0 h-10 bg-[#D96C4A] text-white text-sm font-bold px-5 rounded-full shadow-sm hover:bg-[#c45a3b] active:bg-[#b34f33] transition-colors disabled:bg-[#e6b8a8] disabled:cursor-not-allowed disabled:shadow-none"
         >
           {sending ? '发送中' : '发送'}
         </button>
