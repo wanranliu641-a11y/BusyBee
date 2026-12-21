@@ -1,5 +1,7 @@
 // src/pages/Mine.jsx
 import { useState, useEffect } from 'react';
+import TaskDetail from './community/TaskDetail';
+import { AppealDialog } from './community/TaskAppeal';
 
 const TASK_COLOR_MAP = {
   '代取快递': 'bg-blue-100 text-blue-600',
@@ -9,18 +11,40 @@ const TASK_COLOR_MAP = {
   'default': 'bg-orange-100 text-orange-600'
 };
 
+const STATUS_TEXT_CLASS = {
+  '已完成': 'text-gray-400',
+  '已拒绝': 'text-red-500',
+  '申诉中': 'text-orange-500',
+};
+
 export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
   const [activeSubTab, setActiveSubTab] = useState('assets');
   const [userInfo, setUserInfo] = useState(null);
   const [assets, setAssets] = useState([]);
   const [records, setRecords] = useState({ published: [], taken: [] });
   const [errorMsg, setErrorMsg] = useState('');
+  const [detailTask, setDetailTask] = useState(null);
+  const [appealTask, setAppealTask] = useState(null);
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
   const currentUserId = currentUser?.id || 0;
+
+  const fetchRecords = () => {
+    if (!currentUserId) return;
+    fetch(`http://localhost:3000/api/my/records?userId=${currentUserId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && Array.isArray(data.published) && Array.isArray(data.taken)) {
+          setRecords(data);
+        } else {
+          setRecords({ published: [], taken: [] });
+        }
+      })
+      .catch(() => setErrorMsg('获取任务记录失败，请检查后端是否重启。'));
+  };
 
   useEffect(() => {
     if (!currentUserId) {
@@ -40,16 +64,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
       .then(data => setAssets(Array.isArray(data) ? data : []))
       .catch(console.error);
 
-    fetch(`http://localhost:3000/api/my/records?userId=${currentUserId}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data && Array.isArray(data.published) && Array.isArray(data.taken)) {
-          setRecords(data);
-        } else {
-          setRecords({ published: [], taken: [] });
-        }
-      })
-      .catch(() => setErrorMsg('获取任务记录失败，请检查后端是否重启。'));
+    fetchRecords();
   }, [currentUserId]);
 
   const handleLoginSubmit = (e) => {
@@ -119,6 +134,19 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
 
   if (!userInfo) {
     return <div className="p-6 text-sm text-gray-400">加载中...</div>;
+  }
+
+  if (detailTask) {
+    return (
+      <TaskDetail
+        task={detailTask}
+        currentUserId={currentUserId}
+        onBack={() => {
+          setDetailTask(null);
+          fetchRecords();
+        }}
+      />
+    );
   }
 
   const handleEditNickname = () => {
@@ -271,33 +299,65 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
               {records.published.length === 0 ? (
                 <p className="text-xs text-gray-400">暂无发布记录</p>
               ) : (
-                records.published.map((rec) => (
+                records.published.map((rec) => {
+                  const unreadCount = Number(rec.unread_count) || 0;
+                  return (
                   <div
+                    role="button"
+                    tabIndex={0}
                     key={rec.id}
-                    className="bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm"
+                    onClick={() => setDetailTask(rec)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setDetailTask(rec);
+                      }
+                    }}
+                    className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
                   >
-                    <div className="flex gap-3 items-center">
+                    <div className="flex gap-3 items-center min-w-0">
                       <span
-                        className={`text-xs px-2 py-1 rounded font-medium ${
+                        className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
                           TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
                         }`}
                       >
                         {rec.type}
                       </span>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
                         <p className="text-xs text-gray-400 mt-0.5">悬赏: ¥{rec.reward}</p>
+                        {rec.reject_reason && (
+                          <p className="text-[11px] text-red-500 mt-1 truncate">
+                            拒绝原因：{rec.reject_reason}
+                          </p>
+                        )}
+                        {rec.appeal_reason && (
+                          <p className="text-[11px] text-orange-500 mt-1 truncate">
+                            申诉说明：{rec.appeal_reason}
+                          </p>
+                        )}
                       </div>
                     </div>
-                    <span
-                      className={`text-xs font-bold ${
-                        rec.status === '已完成' ? 'text-gray-400' : 'text-[#D96C4A]'
-                      }`}
-                    >
-                      {rec.status}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      {unreadCount > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                          {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-bold ${
+                            STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                          }`}
+                        >
+                          {rec.status}
+                        </span>
+                        <span className="text-gray-300 text-sm">›</span>
+                      </div>
+                    </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -308,31 +368,95 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
               {records.taken.length === 0 ? (
                 <p className="text-xs text-gray-400">暂无接单记录</p>
               ) : (
-                records.taken.map((rec) => (
+                records.taken.map((rec) => {
+                  const unreadCount = Number(rec.unread_count) || 0;
+                  return (
                   <div
+                    role="button"
+                    tabIndex={0}
                     key={rec.id}
-                    className="bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm"
+                    onClick={() => setDetailTask(rec)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setDetailTask(rec);
+                      }
+                    }}
+                    className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
                   >
-                    <div className="flex gap-3 items-center">
+                    <div className="flex gap-3 items-center min-w-0">
                       <span
-                        className={`text-xs px-2 py-1 rounded font-medium ${
+                        className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
                           TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
                         }`}
                       >
                         {rec.type}
                       </span>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
                         <p className="text-xs text-gray-400 mt-0.5">报酬: ¥{rec.reward}</p>
+                        {rec.reject_reason && (
+                          <p className="text-[11px] text-red-500 mt-1 truncate">
+                            拒绝原因：{rec.reject_reason}
+                          </p>
+                        )}
+                        {rec.appeal_reason && (
+                          <p className="text-[11px] text-orange-500 mt-1 truncate">
+                            申诉说明：{rec.appeal_reason}
+                          </p>
+                        )}
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-blue-500">{rec.status}</span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      {unreadCount > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                          {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-bold ${
+                            STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                          }`}
+                        >
+                          {rec.status}
+                        </span>
+                        {rec.status === '已拒绝' &&
+                          (rec.confirm_status || '') === '已拒绝' &&
+                          !rec.appeal_reason && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAppealTask(rec);
+                              }}
+                              className="h-8 px-3 rounded-full bg-[#D96C4A] text-white text-xs font-bold shadow-sm hover:bg-[#c45a3b] transition-colors"
+                            >
+                              申诉
+                            </button>
+                          )}
+                        <span className="text-gray-300 text-sm">›</span>
+                      </div>
+                    </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {appealTask && (
+        <AppealDialog
+          task={appealTask}
+          currentUserId={currentUserId}
+          onClose={() => setAppealTask(null)}
+          onSuccess={() => {
+            setAppealTask(null);
+            fetchRecords();
+          }}
+        />
       )}
     </div>
   );

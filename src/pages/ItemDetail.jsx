@@ -1,4 +1,3 @@
-// src/pages/ItemDetail.jsx
 import { useState, useEffect } from 'react';
 
 export default function ItemDetail({ item, onBack, currentUserId }) {
@@ -57,7 +56,6 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
 
   return (
     <div className="flex flex-col h-full bg-[#FDFBF7]">
-      {/* 顶部导航 */}
       <div className="flex items-center p-4 bg-white border-b border-gray-100 shrink-0 sticky top-0 z-10">
         <button
           onClick={onBack}
@@ -68,9 +66,7 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
         <h2 className="flex-1 text-center font-bold text-gray-800 mr-10">物品详情</h2>
       </div>
 
-      {/* 主体 */}
       <div className="flex-1 overflow-y-auto pb-24">
-        {/* 大图 */}
         <div className="h-72 bg-gray-50 flex items-center justify-center text-[120px] shadow-sm border-b border-gray-100 overflow-hidden">
           {item.img && item.img.startsWith('/uploads/') ? (
             <img
@@ -83,7 +79,6 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
           )}
         </div>
 
-        {/* 价格与标题 */}
         <div className="bg-white p-4 rounded-b-2xl shadow-sm mb-3">
           <div className="text-[#D96C4A] text-3xl font-bold mb-1">¥{item.price}</div>
           <h1 className="text-xl font-bold text-gray-800 mb-3">{item.title}</h1>
@@ -101,7 +96,6 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
           </div>
         </div>
 
-        {/* 卖家信息 */}
         <div className="bg-white p-4 rounded-2xl shadow-sm mb-3">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 bg-[#D96C4A] rounded-full flex items-center justify-center text-white font-bold text-xl">
@@ -114,15 +108,13 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
           </div>
         </div>
 
-        {/* 物品描述 */}
         <div className="bg-white p-4 rounded-2xl shadow-sm mb-3">
           <h3 className="font-bold text-gray-800 mb-2 text-sm">物品描述</h3>
           <p className="text-sm text-gray-600 leading-relaxed">
-            毕业清仓，用不上了，便宜出给有需要的同学。物品成色很好，可以当面交易验货。非诚勿扰，谢谢~
+            {item.description || '暂无物品描述'}
           </p>
         </div>
 
-        {/* 留言区 */}
         <div className="bg-white p-4 rounded-2xl shadow-sm">
           <h3 className="font-bold text-gray-800 mb-3 text-sm flex justify-between">
             留言问询 <span className="text-xs text-gray-400 font-normal">共 {messages.length} 条</span>
@@ -147,7 +139,6 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
         </div>
       </div>
 
-      {/* 底部输入 */}
       <div className="p-3 bg-white border-t border-gray-100 shrink-0 flex gap-2 items-center">
         <input
           type="text"

@@ -3,10 +3,10 @@ import TaskDetail from './TaskDetail';
 
 const CATEGORIES = [
   { label: '全部', type: '' },
-  { label: '代取快递', type: '代取' },
-  { label: '拼车/拼单', type: '拼车' },
-  { label: '问卷/实验', type: '问卷' },
-  { label: '其他求助', type: '其他' },
+  { label: '代取快递', type: '代取快递' },
+  { label: '拼车拼单', type: '拼车拼单' },
+  { label: '问卷/实验', type: '问卷/实验' },
+  { label: '其他求助', type: '其他求助' },
 ];
 
 const TASK_COLOR_MAP = {
@@ -25,6 +25,7 @@ export default function CommunityHome({ currentUserId }) {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,9 +36,11 @@ export default function CommunityHome({ currentUserId }) {
         setError('');
 
         const current = CATEGORIES.find((cat) => cat.label === activeCategory);
-        const url = current?.type
-          ? `${API_URL}?type=${encodeURIComponent(current.type)}`
-          : API_URL;
+        const params = new URLSearchParams();
+        if (current?.type) params.set('type', current.type);
+        if (currentUserId) params.set('userId', String(currentUserId));
+        const query = params.toString();
+        const url = query ? `${API_URL}?${query}` : API_URL;
 
         const res = await fetch(url);
         if (!res.ok) {
@@ -64,14 +67,17 @@ export default function CommunityHome({ currentUserId }) {
     return () => {
       cancelled = true;
     };
-  }, [activeCategory]);
+  }, [activeCategory, currentUserId, refreshKey]);
 
   if (selectedTask) {
     return (
       <TaskDetail
         task={selectedTask}
         currentUserId={currentUserId}
-        onBack={() => setSelectedTask(null)}
+        onBack={() => {
+          setSelectedTask(null);
+          setRefreshKey((k) => k + 1);
+        }}
       />
     );
   }
@@ -111,33 +117,47 @@ export default function CommunityHome({ currentUserId }) {
         ) : tasks.length === 0 ? (
           <div className="text-center text-gray-400 mt-10">暂无该分类的任务哦~</div>
         ) : (
-          tasks.map((task) => (
-            <article
-              key={task.id}
-              onClick={() => setSelectedTask(task)}
-              className="bg-white rounded-xl shadow-sm border border-gray-100 px-3 py-3 flex items-center gap-3 cursor-pointer hover:shadow-md transition-shadow"
-            >
-              <span className={`shrink-0 text-xs font-medium px-2 py-1 rounded-lg ${TASK_COLOR_MAP[task.type] || TASK_COLOR_MAP['default']}`}>
-                {task.type}
-              </span>
+          tasks.map((task) => {
+            const unreadCount = Number(task.unread_count) || 0;
+            return (
+              <article
+                key={task.id}
+                onClick={() => setSelectedTask(task)}
+                className="bg-white rounded-xl shadow-sm border border-gray-100 px-3 py-3 flex items-center gap-3 cursor-pointer hover:shadow-md transition-shadow"
+              >
+                <span className={`shrink-0 text-xs font-medium px-2 py-1 rounded-lg ${TASK_COLOR_MAP[task.type] || TASK_COLOR_MAP['default']}`}>
+                  {task.type}
+                </span>
 
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-bold text-gray-800 truncate">{task.title}</h3>
-                <p className="text-xs text-gray-500 mt-1 truncate">{task.publisher}</p>
-              </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold text-gray-800 truncate">{task.title}</h3>
+                  <p className="text-xs text-gray-500 mt-1 truncate">{task.publisher}</p>
+                </div>
 
-              <div className="shrink-0 text-right">
-                <p className="text-sm font-bold text-[#D96C4A]">{task.reward}</p>
-                <p
-                  className={`text-[11px] mt-1 ${
-                    task.status === '待接单' ? 'text-amber-600' : 'text-emerald-600'
-                  }`}
-                >
-                  {task.status}
-                </p>
-              </div>
-            </article>
-          ))
+                <div className="shrink-0 flex flex-col items-end gap-1">
+                  {unreadCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                  <p className="text-sm font-bold text-[#D96C4A]">{task.reward}</p>
+                  <p
+                    className={`text-[11px] ${
+                      task.status === '待接单'
+                        ? 'text-amber-600'
+                        : task.status === '已拒绝'
+                          ? 'text-red-500'
+                          : task.status === '申诉中'
+                            ? 'text-orange-500'
+                            : 'text-emerald-600'
+                    }`}
+                  >
+                    {task.status}
+                  </p>
+                </div>
+              </article>
+            );
+          })
         )}
       </div>
     </div>

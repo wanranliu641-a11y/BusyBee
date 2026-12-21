@@ -1,4 +1,3 @@
-// src/pages/AssetAdd.jsx
 import { useState } from 'react';
 
 export default function AssetAdd({ onBack, currentUserId }) {
@@ -47,6 +46,7 @@ export default function AssetAdd({ onBack, currentUserId }) {
     formDataToSend.append('category', formData.category);
     formDataToSend.append('item_condition', formData.condition);
     formDataToSend.append('publishOption', formData.publishOption);
+    formDataToSend.append('description', formData.description);
     formDataToSend.append('userId', uid);
 
     if (file) {
@@ -84,7 +84,6 @@ export default function AssetAdd({ onBack, currentUserId }) {
       </div>
 
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-
         <label className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center justify-center h-40 border-dashed border-2 border-gray-200 hover:border-[#D96C4A] transition-colors cursor-pointer overflow-hidden">
           {preview ? (
             <img src={preview} alt="预览" className="w-full h-full object-cover rounded-lg" />

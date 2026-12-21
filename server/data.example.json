@@ -90,6 +90,28 @@
       "img": "🏸",
       "status": "使用中",
       "createdAt": "2026-12-09T07:45:00.000Z"
+    },
+    {
+      "id": 6,
+      "user_id": 3,
+      "title": "租圣诞帽",
+      "price": "2",
+      "category": "衣物",
+      "item_condition": "全新",
+      "description": "仅使用过一次的拍照道具！",
+      "status": "已发布",
+      "img": "/uploads/1182157a-1a68-45f9-8a83-1712b85a29a6.jpg"
+    },
+    {
+      "id": 7,
+      "user_id": 3,
+      "title": "冬至汤圆",
+      "price": "15",
+      "category": "食品",
+      "item_condition": "全新",
+      "description": "黑芝麻馅的，多买了一碗，便宜出",
+      "status": "已发布",
+      "img": "/uploads/0867cf9d-4430-4380-bb4b-435ef8a7219c.jpg"
     }
   ],
   "posts": [
@@ -107,6 +129,16 @@
       "id": 3,
       "asset_id": 4,
       "user_id": 1
+    },
+    {
+      "id": 4,
+      "asset_id": 6,
+      "user_id": 3
+    },
+    {
+      "id": 5,
+      "asset_id": 7,
+      "user_id": 3
     }
   ],
   "tasks": [
@@ -119,9 +151,23 @@
       "publisher": "6号楼-666",
       "publisher_id": 1,
       "status": "进行中",
-      "role": "taker",
+      "role": "publisher",
       "taker_id": 2,
-      "createdAt": "2026-12-18T04:00:00.000Z"
+      "images": [],
+      "confirm_images": [
+        "/uploads/97ac16a6-229c-44ca-94b6-08a40dad7854.jpg"
+      ],
+      "createdAt": "2026-12-18T04:00:00.000Z",
+      "confirm_status": "待确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
     },
     {
       "id": 2,
@@ -134,7 +180,19 @@
       "status": "待接单",
       "role": "publisher",
       "taker_id": null,
-      "createdAt": "2026-12-19T01:30:00.000Z"
+      "images": [],
+      "confirm_images": [],
+      "createdAt": "2026-12-19T01:30:00.000Z",
+      "confirm_status": "待确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
     },
     {
       "id": 3,
@@ -147,7 +205,21 @@
       "status": "待接单",
       "role": "publisher",
       "taker_id": null,
-      "createdAt": "2026-12-19T08:10:00.000Z"
+      "images": [
+        "/uploads/97ac16a6-229c-44ca-94b6-08a40dad7854.jpg"
+      ],
+      "confirm_images": [],
+      "createdAt": "2026-12-19T08:10:00.000Z",
+      "confirm_status": "待确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
     },
     {
       "id": 4,
@@ -160,7 +232,71 @@
       "status": "待接单",
       "role": "publisher",
       "taker_id": null,
-      "createdAt": "2026-12-20T02:00:00.000Z"
+      "images": [],
+      "confirm_images": [],
+      "createdAt": "2026-12-20T02:00:00.000Z",
+      "confirm_status": "待确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
+    },
+    {
+      "id": 5,
+      "type": "代取快递",
+      "title": "帮取东门快递站包裹送到 7 号楼",
+      "description": "东门快递站取件码 3-1-2048，一个小纸箱约 2 公斤，今天 20:00 前送到 7 号楼楼下即可。",
+      "reward": "6元",
+      "publisher": "7号楼-301",
+      "publisher_id": 2,
+      "status": "已完成",
+      "role": "taker",
+      "taker_id": 1,
+      "images": [],
+      "confirm_images": [
+        "/uploads/407fbecb-b2bc-4378-a52e-0d592242f0f1.jpg"
+      ],
+      "createdAt": "2026-12-16T03:00:00.000Z",
+      "confirm_status": "已确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
+    },
+    {
+      "id": 6,
+      "type": "其他求助",
+      "title": "帮忙到图书馆还两本书并取预约书籍",
+      "description": "两本书在图书馆一楼自助还书机归还，预约书籍在服务台凭校园卡领取，麻烦送到 8 号楼楼下。",
+      "reward": "8元",
+      "publisher": "8号楼-502",
+      "publisher_id": 3,
+      "status": "进行中",
+      "role": "taker",
+      "taker_id": 1,
+      "images": [],
+      "confirm_images": [],
+      "createdAt": "2026-12-19T05:20:00.000Z",
+      "confirm_status": "待确认",
+      "reject_reason": "",
+      "reject_images": [],
+      "rejected_at": null,
+      "appeal_reason": "",
+      "appeal_images": [],
+      "appealed_at": null,
+      "appeal_result": null,
+      "appeal_resolve_note": "",
+      "appeal_resolved_at": null
     }
   ],
   "messages": [
@@ -187,6 +323,68 @@
       "receiver_id": 1,
       "content": "好的，那今晚 8 点半见，谢谢同学！",
       "createdAt": "2026-12-15T10:20:00.000Z"
+    }
+  ],
+  "chats": [
+    {
+      "id": 1,
+      "task_id": 1,
+      "sender_id": 2,
+      "receiver_id": 1,
+      "content": "同学你好，快递我已经从菜鸟驿站取到了，大概 10 分钟后送到 6 号楼楼下。",
+      "createdAt": "2026-12-18T04:20:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-18T04:20:00.000Z"
+    },
+    {
+      "id": 2,
+      "task_id": 1,
+      "sender_id": 1,
+      "receiver_id": 2,
+      "content": "好的，辛苦啦！到了放宿管阿姨那里就行，谢谢你～",
+      "createdAt": "2026-12-18T04:23:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-18T04:23:00.000Z"
+    },
+    {
+      "id": 3,
+      "task_id": 6,
+      "sender_id": 3,
+      "receiver_id": 1,
+      "content": "同学你好，方便今天下午三点前去图书馆吗？",
+      "createdAt": "2026-12-19T05:30:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-19T05:30:00.000Z"
+    },
+    {
+      "id": 4,
+      "task_id": 6,
+      "sender_id": 1,
+      "receiver_id": 3,
+      "content": "可以的，我上完课就过去～",
+      "createdAt": "2026-12-19T05:32:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-19T05:32:00.000Z"
+    },
+    {
+      "id": 5,
+      "task_id": 5,
+      "sender_id": 1,
+      "receiver_id": 2,
+      "content": "包裹已经取到啦，放你宿舍门口了。",
+      "createdAt": "2026-12-16T05:10:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-16T05:10:00.000Z"
+    },
+    {
+      "id": 6,
+      "task_id": 5,
+      "sender_id": 2,
+      "receiver_id": 1,
+      "content": "收到，谢谢你！",
+      "createdAt": "2026-12-16T05:12:00.000Z",
+      "is_read": true,
+      "read_at": "2026-12-16T05:12:00.000Z"
     }
   ]
 }
