@@ -13,7 +13,7 @@ app.use(express.json());
 // 静态托管上传的图片
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// 统一任务返回结构：补齐图片字段，兼容旧数据（image / img / confirm_image）
+// 统一任务返回结构：补齐图片字段，兼容旧数据
 function normalizeTask(task) {
   if (!task) return task;
   const images = Array.isArray(task.images)
@@ -25,7 +25,7 @@ function normalizeTask(task) {
   return { ...task, images, confirm_images: confirmImages };
 }
 
-// 删除已上传到 /uploads 的确认图片（仅允许 uploads 目录下的文件名，删除失败忽略）
+// 删除已上传的确认图片
 function removeUploadFile(imagePath) {
   if (typeof imagePath !== 'string' || !imagePath.startsWith('/uploads/')) return;
   const fileName = path.basename(imagePath);
@@ -33,7 +33,7 @@ function removeUploadFile(imagePath) {
   fs.unlink(path.join(__dirname, 'uploads', fileName), () => {});
 }
 
-// 任务私聊权限：仅已接单任务，且仅发布者与接单者可参与
+// 任务私聊权限
 function getTaskChatAccess(task, userId) {
   const publisherId = Number(task.publisher_id);
   const takerId = task.taker_id != null ? Number(task.taker_id) : null;
@@ -43,7 +43,7 @@ function getTaskChatAccess(task, userId) {
 }
 
 // ==========================================
-// 0. 登录（手机号 + 密码）
+// 0. 登录
 // ==========================================
 app.post('/api/login', (req, res) => {
   const { phone, password } = req.body;
@@ -122,6 +122,7 @@ app.get('/api/plaza', (req, res) => {
         condition: asset.item_condition,
         img: asset.img,
         category: asset.category,
+        description: asset.description || '',
         location: owner.dorm,
       };
     })
@@ -131,10 +132,10 @@ app.get('/api/plaza', (req, res) => {
 });
 
 // ==========================================
-// 4. 录入物品（选去向 + 图片上传 + userId）
+// 4. 录入物品（选去向 + 图片上传 + userId + description）
 // ==========================================
 app.post('/api/assets', upload.single('image'), (req, res) => {
-  const { title, price, category, item_condition, publishOption, userId } = req.body;
+  const { title, price, category, item_condition, publishOption, userId, description } = req.body;
   const uid = Number(userId || 1);
 
   if (!title || !price) {
@@ -154,6 +155,7 @@ app.post('/api/assets', upload.single('image'), (req, res) => {
     price,
     category: category ?? null,
     item_condition: item_condition ?? null,
+    description: description || '',
     status,
     img,
   });
@@ -171,7 +173,7 @@ app.post('/api/assets', upload.single('image'), (req, res) => {
 });
 
 // ==========================================
-// 5. 获取我的资产列表（支持 userId）
+// 5. 获取我的资产列表
 // ==========================================
 app.get('/api/assets', (req, res) => {
   const userId = Number(req.query.userId || 1);
@@ -197,7 +199,7 @@ app.put('/api/assets/:id', (req, res) => {
     data.posts.push({
       id: store.nextId(data.posts),
       asset_id: assetId,
-      user_id: 1,
+      user_id: asset?.user_id || 1,
     });
   }
 
@@ -220,7 +222,7 @@ app.delete('/api/assets/:id', (req, res) => {
 });
 
 // ==========================================
-// 8. 获取“我的记录”（按 publisher_id / taker_id 过滤）
+// 8. 获取“我的记录”
 // ==========================================
 app.get('/api/my/records', (req, res) => {
   const userId = Number(req.query.userId || 1);
@@ -256,7 +258,6 @@ app.get('/api/tasks/:id', (req, res) => {
   res.json({ code: 200, data: normalizeTask(task) });
 });
 
-// 发布任务：支持 multipart 上传 1 张或多张图片，字段名与资产上传一致为 image
 app.post('/api/tasks', upload.array('image', 9), (req, res) => {
   const { type, title, description, reward, publisher, publisher_id } = req.body || {};
   const files = Array.isArray(req.files) ? req.files : [];
@@ -303,7 +304,6 @@ app.put('/api/tasks/:id/take', (req, res) => {
   res.json({ success: true });
 });
 
-// 任务确认中心：上传确认图片（字段名 image，可多张）
 app.post('/api/tasks/:id/confirm-images', upload.array('image', 9), (req, res) => {
   const taskId = Number(req.params.id);
   const files = Array.isArray(req.files) ? req.files : [];
@@ -326,7 +326,6 @@ app.post('/api/tasks/:id/confirm-images', upload.array('image', 9), (req, res) =
   res.json({ success: true, images: added, confirm_images: task.confirm_images });
 });
 
-// 任务确认中心：删除单张确认图片
 app.delete('/api/tasks/:id/confirm-images', (req, res) => {
   const taskId = Number(req.params.id);
   const { image } = req.body || {};
@@ -345,7 +344,6 @@ app.delete('/api/tasks/:id/confirm-images', (req, res) => {
   res.json({ success: true, confirm_images: task.confirm_images });
 });
 
-// 任务私聊：获取消息（仅发布者与接单者可见，未接单任务不可私聊）
 app.get('/api/tasks/:id/chats', (req, res) => {
   const taskId = Number(req.params.id);
   const viewerId = Number(req.query.viewerId || 0);
@@ -364,7 +362,6 @@ app.get('/api/tasks/:id/chats', (req, res) => {
   res.json(chats);
 });
 
-// 任务私聊：发送消息（body: { senderId, content }）
 app.post('/api/tasks/:id/chats', (req, res) => {
   const taskId = Number(req.params.id);
   const { senderId, content } = req.body || {};
