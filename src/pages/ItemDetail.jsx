@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { BASE_URL } from '../config';
 
 export default function ItemDetail({ item, onBack, currentUserId }) {
   if (!item) return null;
@@ -10,7 +11,7 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
 
   const fetchMessages = () => {
     if (!currentUserId) return;
-    fetch(`http://localhost:3000/api/messages/${assetId}?viewerId=${currentUserId}`)
+    fetch(`${BASE_URL}/api/messages/${assetId}?viewerId=${currentUserId}`)
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) setMessages(data);
@@ -33,7 +34,7 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
     }
     if (!inputText.trim()) return;
 
-    fetch('http://localhost:3000/api/messages', {
+    fetch(`${BASE_URL}/api/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -70,7 +71,7 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
         <div className="h-72 bg-gray-50 flex items-center justify-center text-[120px] shadow-sm border-b border-gray-100 overflow-hidden">
           {item.img && item.img.startsWith('/uploads/') ? (
             <img
-              src={`http://localhost:3000${item.img}`}
+              src={`${BASE_URL}${item.img}`}
               alt={item.title}
               className="w-full h-full object-cover"
             />

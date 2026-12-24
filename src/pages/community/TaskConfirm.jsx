@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import TaskAppealPanel, { RejectDialog } from './TaskAppeal';
+import { BASE_URL } from '../../config';
 
 const DEFAULT_TASK = {
   title: '帮拿菜鸟驿站大件',
@@ -7,7 +8,6 @@ const DEFAULT_TASK = {
   reward: '5元',
 };
 
-const API_BASE = 'http://localhost:3000';
 const MAX_PROOFS = 3;
 const MAX_SIZE = 5 * 1024 * 1024;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
@@ -36,7 +36,7 @@ function toProof(path) {
   return {
     key: path,
     path,
-    url: `${API_BASE}${path}`,
+    url: `${BASE_URL}${path}`,
     name: path.split('/').pop() || '凭证',
     status: 'uploaded',
   };
@@ -127,7 +127,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, currentUserId, onClos
     if (!taskId) return;
     let cancelled = false;
 
-    fetch(`${API_BASE}/api/tasks/${taskId}`)
+    fetch(`${BASE_URL}/api/tasks/${taskId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled || !json) return;
@@ -217,7 +217,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, currentUserId, onClos
     accepted.forEach((file) => formData.append('image', file));
 
     try {
-      const res = await fetch(`${API_BASE}/api/tasks/${taskId}/confirm-images`, {
+      const res = await fetch(`${BASE_URL}/api/tasks/${taskId}/confirm-images`, {
         method: 'POST',
         body: formData,
       });
@@ -263,7 +263,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, currentUserId, onClos
       return;
     }
     try {
-      const res = await fetch(`${API_BASE}/api/tasks/${taskId}/confirm-images`, {
+      const res = await fetch(`${BASE_URL}/api/tasks/${taskId}/confirm-images`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: proof.path }),
@@ -283,7 +283,7 @@ export default function TaskConfirm({ task = DEFAULT_TASK, currentUserId, onClos
     try {
       for (const proof of proofs) {
         if (!proof.path || !taskId) continue;
-        const res = await fetch(`${API_BASE}/api/tasks/${taskId}/confirm-images`, {
+        const res = await fetch(`${BASE_URL}/api/tasks/${taskId}/confirm-images`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ image: proof.path }),

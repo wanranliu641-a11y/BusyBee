@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import TaskConfirm from './TaskConfirm';
 import TaskChat from './TaskChat';
 import TaskAppealPanel from './TaskAppeal';
+import { BASE_URL } from '../../config';
 
 const STATUS_STYLE = {
   '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
@@ -42,7 +43,7 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
     if (!id) return;
     let cancelled = false;
     const params = currentUserId ? `?userId=${currentUserId}` : '';
-    fetch(`http://localhost:3000/api/tasks/${id}${params}`)
+    fetch(`${BASE_URL}/api/tasks/${id}${params}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled || !json) return;
@@ -58,7 +59,7 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   useEffect(() => {
     if (!takerId) return;
     let cancelled = false;
-    fetch(`http://localhost:3000/api/user/info?userId=${takerId}`)
+    fetch(`${BASE_URL}/api/user/info?userId=${takerId}`)
       .then((res) => res.json())
       .then((data) => {
         if (!cancelled) setTakerInfo(data && data.nickname ? data : null);
@@ -157,7 +158,7 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
 
     setTaking(true);
     try {
-      const res = await fetch(`http://localhost:3000/api/tasks/${task.id}/take`, {
+      const res = await fetch(`${BASE_URL}/api/tasks/${task.id}/take`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ taker_id: currentUserId }),
@@ -282,7 +283,7 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
                 >
                   {isImagePath(img) ? (
                     <img
-                      src={img.startsWith('/uploads/') ? `http://localhost:3000${img}` : img}
+                      src={img.startsWith('/uploads/') ? `${BASE_URL}${img}` : img}
                       alt={`任务图片 ${index + 1}`}
                       className="w-full h-full object-cover"
                     />

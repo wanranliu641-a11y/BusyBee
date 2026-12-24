@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-
-const API_BASE = 'http://localhost:3000';
+import { BASE_URL } from '../../config';
 const MAX_IMAGES = 3;
 const MAX_SIZE = 5 * 1024 * 1024;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
@@ -228,7 +227,7 @@ export function RejectDialog({ task, currentUserId, onClose, onSuccess }) {
       submitLabel="提交拒绝"
       submitClass="bg-red-500 hover:bg-red-600 active:bg-red-700"
       submitFn={(reason, files) =>
-        postReasonForm(`${API_BASE}/api/tasks/${task.id}/reject`, currentUserId, reason, files)
+        postReasonForm(`${BASE_URL}/api/tasks/${task.id}/reject`, currentUserId, reason, files)
       }
       onSuccess={onSuccess}
       onClose={onClose}
@@ -245,7 +244,7 @@ export function AppealDialog({ task, currentUserId, onClose, onSuccess }) {
       submitLabel="提交申诉"
       submitClass="bg-[#D96C4A] hover:bg-[#c45a3b] active:bg-[#b34f33]"
       submitFn={(reason, files) =>
-        postReasonForm(`${API_BASE}/api/tasks/${task.id}/appeal`, currentUserId, reason, files)
+        postReasonForm(`${BASE_URL}/api/tasks/${task.id}/appeal`, currentUserId, reason, files)
       }
       onSuccess={onSuccess}
       onClose={onClose}
@@ -263,7 +262,7 @@ function ImageGrid({ images, altPrefix }) {
           className="aspect-square rounded-xl overflow-hidden bg-gray-50 border border-gray-100"
         >
           <img
-            src={img.startsWith('/uploads/') ? `${API_BASE}${img}` : img}
+            src={img.startsWith('/uploads/') ? `${BASE_URL}${img}` : img}
             alt={`${altPrefix} ${index + 1}`}
             className="w-full h-full object-cover"
           />
@@ -305,7 +304,7 @@ export default function TaskAppealPanel({ task, currentUserId, onTaskUpdate }) {
     setResolving(action);
     setResolveError('');
     try {
-      const res = await fetch(`${API_BASE}/api/tasks/${task.id}/appeal/resolve`, {
+      const res = await fetch(`${BASE_URL}/api/tasks/${task.id}/appeal/resolve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: currentUserId, action, note: note.trim() }),

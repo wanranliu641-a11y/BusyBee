@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-
-const API_BASE = 'http://localhost:3000';
+import { BASE_URL } from '../../config';
 
 const STATUS_STYLE = {
   '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
@@ -40,7 +39,7 @@ export default function TaskChat({ task, currentUserId, onBack }) {
     if (!taskId || !currentUserId) return;
     let cancelled = false;
 
-    fetch(`${API_BASE}/api/tasks/${taskId}/chats?viewerId=${currentUserId}`)
+    fetch(`${BASE_URL}/api/tasks/${taskId}/chats?viewerId=${currentUserId}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `请求失败（${res.status}）`);
@@ -73,7 +72,7 @@ export default function TaskChat({ task, currentUserId, onBack }) {
 
     setSending(true);
     try {
-      const res = await fetch(`${API_BASE}/api/tasks/${taskId}/chats`, {
+      const res = await fetch(`${BASE_URL}/api/tasks/${taskId}/chats`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ senderId: currentUserId, content }),

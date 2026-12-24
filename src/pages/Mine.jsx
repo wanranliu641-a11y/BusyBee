@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import TaskDetail from './community/TaskDetail';
 import { AppealDialog } from './community/TaskAppeal';
+import { BASE_URL } from '../config';
 
 const TASK_COLOR_MAP = {
   '代取快递': 'bg-blue-100 text-blue-600',
@@ -34,7 +35,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
 
   const fetchRecords = () => {
     if (!currentUserId) return;
-    fetch(`http://localhost:3000/api/my/records?userId=${currentUserId}`)
+    fetch(`${BASE_URL}/api/my/records?userId=${currentUserId}`)
       .then(res => res.json())
       .then(data => {
         if (data && Array.isArray(data.published) && Array.isArray(data.taken)) {
@@ -54,12 +55,12 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
       return;
     }
 
-    fetch(`http://localhost:3000/api/user/info?userId=${currentUserId}`)
+    fetch(`${BASE_URL}/api/user/info?userId=${currentUserId}`)
       .then(res => res.json())
       .then(data => setUserInfo(data))
       .catch(console.error);
 
-    fetch(`http://localhost:3000/api/assets?userId=${currentUserId}`)
+    fetch(`${BASE_URL}/api/assets?userId=${currentUserId}`)
       .then(res => res.json())
       .then(data => setAssets(Array.isArray(data) ? data : []))
       .catch(console.error);
@@ -76,7 +77,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
       return;
     }
 
-    fetch('http://localhost:3000/api/login', {
+    fetch(`${BASE_URL}/api/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone: phone.trim(), password: password.trim() })
@@ -152,24 +153,24 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
   const handleEditNickname = () => {
     const newName = window.prompt('请输入新的昵称：', userInfo.nickname);
     if (!newName || newName === userInfo.nickname) return;
-    fetch('http://localhost:3000/api/user/info', {
+    fetch(`${BASE_URL}/api/user/info`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nickname: newName, userId: currentUserId })
     }).then(() => {
-      fetch(`http://localhost:3000/api/user/info?userId=${currentUserId}`)
+      fetch(`${BASE_URL}/api/user/info?userId=${currentUserId}`)
         .then(res => res.json())
         .then(setUserInfo);
     });
   };
 
   const handleStatusChange = (id, newStatus) => {
-    fetch(`http://localhost:3000/api/assets/${id}`, {
+    fetch(`${BASE_URL}/api/assets/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: newStatus })
     }).then(() => {
-      fetch(`http://localhost:3000/api/assets?userId=${currentUserId}`)
+      fetch(`${BASE_URL}/api/assets?userId=${currentUserId}`)
         .then(res => res.json())
         .then(setAssets);
     });
@@ -177,9 +178,9 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
 
   const handleDelete = (id) => {
     if (!window.confirm('确定要彻底删除这个物品吗？')) return;
-    fetch(`http://localhost:3000/api/assets/${id}`, { method: 'DELETE' })
+    fetch(`${BASE_URL}/api/assets/${id}`, { method: 'DELETE' })
       .then(() => {
-        fetch(`http://localhost:3000/api/assets?userId=${currentUserId}`)
+        fetch(`${BASE_URL}/api/assets?userId=${currentUserId}`)
           .then(res => res.json())
           .then(setAssets);
       });
@@ -250,7 +251,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
                 <div className="h-20 bg-gray-50 rounded-lg flex items-center justify-center text-3xl overflow-hidden">
                   {item.img && item.img.startsWith('/uploads/') ? (
                     <img
-                      src={`http://localhost:3000${item.img}`}
+                      src={`${BASE_URL}${item.img}`}
                       alt={item.title}
                       className="w-full h-full object-cover"
                     />

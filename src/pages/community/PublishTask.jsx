@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BASE_URL } from '../../config';
 
 const TYPES = [
   { key: 'pickup', label: '代取快递', hint: '帮取件送到宿舍' },
@@ -124,7 +125,7 @@ export default function PublishTask({ currentUserId }) {
 
     try {
       setSubmitting(true);
-      const res = await fetch('http://localhost:3000/api/tasks', {
+      const res = await fetch(`${BASE_URL}/api/tasks`, {
         method: 'POST',
         body: formData,
       });
