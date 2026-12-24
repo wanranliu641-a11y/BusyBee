@@ -1,5 +1,6 @@
 // src/pages/Plaza.jsx
 import { useState, useEffect } from 'react';
+import { BASE_URL } from '../config';
 
 const CATEGORIES = ['全部', '衣物', '日用品', '周边', '书籍', '电子', '体育用品', '食品', '美妆', '其他'];
 
@@ -11,7 +12,7 @@ export default function Plaza({ onItemClick }) {
 
   useEffect(() => {
     setLoading(true);
-    let url = `http://localhost:3000/api/plaza?category=${activeCategory}`;
+    let url = `${BASE_URL}/api/plaza?category=${activeCategory}`;
     if (keyword) {
       url += `&keyword=${keyword}`;
     }
@@ -81,7 +82,7 @@ export default function Plaza({ onItemClick }) {
                 <div className="h-32 bg-gray-50 flex items-center justify-center text-5xl relative overflow-hidden">
                   {item.img && item.img.startsWith('/uploads/') ? (
                     <img
-                      src={`http://localhost:3000${item.img}`}
+                      src={`${BASE_URL}${item.img}`}
                       alt={item.title}
                       className="w-full h-full object-cover"
                     />

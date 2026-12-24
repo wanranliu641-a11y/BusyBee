@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import TaskDetail from './TaskDetail';
+import { BASE_URL } from '../../config';
 
 const CATEGORIES = [
   { label: '全部', type: '' },
@@ -17,7 +18,7 @@ const TASK_COLOR_MAP = {
   'default': 'bg-orange-100 text-orange-600'
 };
 
-const API_URL = 'http://localhost:3000/api/tasks';
+const API_URL = `${BASE_URL}/api/tasks`;
 
 export default function CommunityHome({ currentUserId }) {
   const [activeCategory, setActiveCategory] = useState('全部');
@@ -112,7 +113,7 @@ export default function CommunityHome({ currentUserId }) {
         ) : error ? (
           <div className="text-center mt-20">
             <p className="text-sm text-red-500">{error}</p>
-            <p className="text-xs text-gray-400 mt-2">请确认后端已在 http://localhost:3000 启动</p>
+            <p className="text-xs text-gray-400 mt-2">请确认后端服务已启动（{BASE_URL || '当前域名'}）</p>
           </div>
         ) : tasks.length === 0 ? (
           <div className="text-center text-gray-400 mt-10">暂无该分类的任务哦~</div>

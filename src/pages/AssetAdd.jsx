@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BASE_URL } from '../config';
 
 export default function AssetAdd({ onBack, currentUserId }) {
   const [formData, setFormData] = useState({
@@ -55,7 +56,7 @@ export default function AssetAdd({ onBack, currentUserId }) {
       formDataToSend.append('img', formData.img || '📦');
     }
 
-    fetch('http://localhost:3000/api/assets', {
+    fetch(`${BASE_URL}/api/assets`, {
       method: 'POST',
       body: formDataToSend
     })
