@@ -14,6 +14,7 @@ const TASK_COLOR_MAP = {
 
 const STATUS_TEXT_CLASS = {
   '已完成': 'text-gray-400',
+  '已过期': 'text-gray-400',
   '已拒绝': 'text-red-500',
   '申诉中': 'text-orange-500',
 };

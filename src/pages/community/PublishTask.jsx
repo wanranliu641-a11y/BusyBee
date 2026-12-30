@@ -24,7 +24,7 @@ export default function PublishTask({ currentUserId }) {
   const [submitting, setSubmitting] = useState(false);
   const [images, setImages] = useState([]);
   const [form, setForm] = useState({
-    title: '', reward: '', station: '', link: '', quota: '', description: '',
+    title: '', reward: '', station: '', link: '', quota: '', description: '', deadline: '',
   });
 
   const fileInputRef = useRef(null);
@@ -119,6 +119,13 @@ export default function PublishTask({ currentUserId }) {
       role: 'publisher',
     };
 
+    // 截止时间（选填）：datetime-local 本地时间转 ISO 字符串，不填则任务不过期
+    if (form.deadline) {
+      const deadlineDate = new Date(form.deadline);
+      if (Number.isNaN(deadlineDate.getTime())) return alert('截止时间格式不正确');
+      payload.deadline = deadlineDate.toISOString();
+    }
+
     const formData = new FormData();
     Object.entries(payload).forEach(([key, value]) => formData.append(key, String(value)));
     images.forEach((img) => formData.append('image', img.file));
@@ -134,7 +141,7 @@ export default function PublishTask({ currentUserId }) {
       if (!res.ok || json.code !== 200) throw new Error(json.message || `请求失败（${res.status}）`);
 
       alert('发布成功！');
-      setForm({ title: '', reward: '', station: '', link: '', quota: '', description: '' });
+      setForm({ title: '', reward: '', station: '', link: '', quota: '', description: '', deadline: '' });
       setSelectedType('');
       clearImages();
     } catch (err) {
@@ -217,6 +224,10 @@ export default function PublishTask({ currentUserId }) {
               <div>
                 <label className="block text-xs text-gray-500 mb-1.5">任务描述</label>
                 <textarea rows="4" value={form.description} onChange={updateField('description')} placeholder="补充时间、地点、要求等信息" className={`${inputClass} resize-none`} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1.5">截止时间（选填，到期后任务自动过期）</label>
+                <input type="datetime-local" value={form.deadline} onChange={updateField('deadline')} className={inputClass} />
               </div>
 
               {/* 任务图片 */}

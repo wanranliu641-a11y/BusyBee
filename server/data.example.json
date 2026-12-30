@@ -167,7 +167,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": "2027-01-15T10:00:00.000Z"
     },
     {
       "id": 2,
@@ -192,7 +193,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": "2026-12-20T10:00:00.000Z"
     },
     {
       "id": 3,
@@ -219,7 +221,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": "2027-01-10T10:00:00.000Z"
     },
     {
       "id": 4,
@@ -244,7 +247,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": "2027-01-20T10:00:00.000Z"
     },
     {
       "id": 5,
@@ -271,7 +275,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": "2026-12-21T10:00:00.000Z"
     },
     {
       "id": 6,
@@ -296,7 +301,8 @@
       "appealed_at": null,
       "appeal_result": null,
       "appeal_resolve_note": "",
-      "appeal_resolved_at": null
+      "appeal_resolved_at": null,
+      "deadline": null
     }
   ],
   "messages": [
