@@ -27,6 +27,15 @@ function normalizeTaskType(type) {
   return LEGACY_TASK_TYPE_MAP[value] || value;
 }
 
+// 任务过期判定：deadline 为空视为不过期；仅「待接单 / 进行中」参与过期判断，
+// 已完成 / 已拒绝 / 申诉中保持原状态；过期只动态计算，不写回存储，重启后行为一致
+function isTaskExpired(task) {
+  if (!task || !task.deadline) return false;
+  if (task.status !== '待接单' && task.status !== '进行中') return false;
+  const time = new Date(task.deadline).getTime();
+  return !Number.isNaN(time) && time < Date.now();
+}
+
 // 统一任务返回结构：补齐图片字段与确认/申诉字段，兼容旧数据
 function normalizeTask(task) {
   if (!task) return task;
@@ -39,6 +48,8 @@ function normalizeTask(task) {
   const defaultConfirmStatus = task.status === '已完成' ? '已确认' : '待确认';
   return {
     ...task,
+    status: isTaskExpired(task) ? '已过期' : task.status,
+    deadline: task.deadline || null,
     images,
     confirm_images: confirmImages,
     confirm_status: task.confirm_status || defaultConfirmStatus,
@@ -339,10 +350,12 @@ app.get('/api/tasks', (req, res) => {
   const tasks = data.tasks;
   const unreadMap = buildUnreadMap(data.chats, userId);
   const requestedType = normalizeTaskType(type);
-  const results =
+  // 大厅列表默认不展示已过期任务；我的记录 / 详情仍会返回并标记「已过期」
+  const results = (
     requestedType && requestedType !== '全部'
       ? tasks.filter((t) => normalizeTaskType(t.type) === requestedType)
-      : tasks;
+      : tasks
+  ).filter((t) => !isTaskExpired(t));
   res.json({ code: 200, data: results.map((t) => attachUnread(t, unreadMap)) });
 });
 
@@ -364,6 +377,17 @@ app.post('/api/tasks', upload.array('image', 9), (req, res) => {
     return res.status(400).json({ message: '类型和标题不能为空' });
   }
 
+  // 截止时间：选填，ISO 时间字符串；不填表示不过期
+  let deadline = null;
+  if (req.body.deadline) {
+    const deadlineDate = new Date(req.body.deadline);
+    if (Number.isNaN(deadlineDate.getTime())) {
+      files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
+      return res.status(400).json({ message: '截止时间格式不正确' });
+    }
+    deadline = deadlineDate.toISOString();
+  }
+
   const normalizedType = normalizeTaskType(type);
   const images = files.map((file) => `/uploads/${file.filename}`);
 
@@ -381,6 +405,7 @@ app.post('/api/tasks', upload.array('image', 9), (req, res) => {
     taker_id: null,
     images,
     confirm_images: [],
+    deadline,
     createdAt: new Date().toISOString(),
   });
   store.writeData(data);
@@ -392,15 +417,101 @@ app.put('/api/tasks/:id/take', (req, res) => {
   const { taker_id } = req.body || {};
   const taskId = Number(req.params.id);
 
-  store.updateTable('tasks', (tasks) =>
-    tasks.map((t) =>
-      t.id === taskId
-        ? { ...t, role: 'taker', status: '进行中', taker_id: Number(taker_id || 1) }
-        : t
-    )
-  );
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+  if (isTaskExpired(task)) {
+    return res.status(400).json({ success: false, message: '任务已过期，不能接单' });
+  }
+  if (task.status !== '待接单' || (task.taker_id != null && Number(task.taker_id) > 0)) {
+    return res.status(400).json({ success: false, message: '任务已被接单或当前状态不可接单' });
+  }
+
+  task.role = 'taker';
+  task.status = '进行中';
+  task.taker_id = Number(taker_id || 1);
+  store.writeData(data);
 
   res.json({ success: true });
+});
+
+// 发布者删除自己的任务：进行中 / 申诉中不可删除；删除时清理关联私聊与上传图片
+app.delete('/api/tasks/:id', (req, res) => {
+  const taskId = Number(req.params.id);
+  const uid = Number(req.body?.userId || req.query.userId || 0);
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+  if (!uid || Number(task.publisher_id) !== uid) {
+    return res.status(403).json({ success: false, message: '仅任务发布者可删除该任务' });
+  }
+
+  const effectiveStatus = isTaskExpired(task) ? '已过期' : task.status;
+  if (effectiveStatus === '进行中' || effectiveStatus === '申诉中') {
+    return res.status(400).json({ success: false, message: '进行中或申诉中的任务不能删除' });
+  }
+
+  // 清理该任务的全部私聊（含未读），避免孤儿数据
+  data.chats = data.chats.filter((c) => Number(c.task_id) !== taskId);
+  data.tasks = data.tasks.filter((t) => t.id !== taskId);
+  store.writeData(data);
+
+  // 清理该任务的上传图片文件
+  const images = [
+    ...(Array.isArray(task.images) ? task.images : []),
+    ...(Array.isArray(task.confirm_images) ? task.confirm_images : []),
+    ...(Array.isArray(task.reject_images) ? task.reject_images : []),
+    ...(Array.isArray(task.appeal_images) ? task.appeal_images : []),
+  ];
+  images.forEach(removeUploadFile);
+
+  res.json({ success: true, message: '删除成功' });
+});
+
+// 接单者取消接单：任务恢复待接单，清空本次接单的完成凭证；历史私聊保留，
+// 取消后原接单者不再是参与者，按现有权限逻辑自动失去私聊入口
+app.post('/api/tasks/:id/cancel-accept', (req, res) => {
+  const taskId = Number(req.params.id);
+  const uid = Number(req.body?.userId || 0);
+
+  const data = store.readData();
+  const task = data.tasks.find((t) => t.id === taskId);
+  if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+  if (task.taker_id == null || Number(task.taker_id) <= 0) {
+    return res.status(400).json({ success: false, message: '任务尚未被接单，无需取消' });
+  }
+  if (!uid || Number(task.taker_id) !== uid) {
+    return res.status(403).json({ success: false, message: '仅接单者可取消接单' });
+  }
+  if (isTaskExpired(task)) {
+    return res.status(400).json({ success: false, message: '任务已过期，不能取消接单' });
+  }
+  if (task.status === '已完成') {
+    return res.status(400).json({ success: false, message: '任务已完成，不能取消接单' });
+  }
+  if (task.status === '已拒绝') {
+    return res.status(400).json({ success: false, message: '任务已被拒绝，不能取消接单' });
+  }
+  if (task.status === '申诉中') {
+    return res.status(400).json({ success: false, message: '申诉处理中，不能取消接单' });
+  }
+  if (task.status !== '进行中') {
+    return res.status(400).json({ success: false, message: '当前任务状态不可取消接单' });
+  }
+
+  const confirmImages = Array.isArray(task.confirm_images) ? task.confirm_images : [];
+  Object.assign(task, {
+    taker_id: null,
+    status: '待接单',
+    role: 'publisher',
+    confirm_status: '待确认',
+    confirm_images: [],
+  });
+  store.writeData(data);
+  confirmImages.forEach(removeUploadFile);
+
+  res.json({ success: true, message: '已取消接单', data: normalizeTask(task) });
 });
 
 app.post('/api/tasks/:id/confirm-images', upload.array('image', 9), (req, res) => {
@@ -415,6 +526,10 @@ app.post('/api/tasks/:id/confirm-images', upload.array('image', 9), (req, res) =
   if (!task) {
     files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
     return res.status(404).json({ success: false, message: '任务不存在' });
+  }
+  if (isTaskExpired(task)) {
+    files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
+    return res.status(400).json({ success: false, message: '任务已过期，不能上传完成凭证' });
   }
 
   const existing = Array.isArray(task.confirm_images) ? task.confirm_images : [];
@@ -433,6 +548,9 @@ app.delete('/api/tasks/:id/confirm-images', (req, res) => {
   const data = store.readData();
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+  if (isTaskExpired(task)) {
+    return res.status(400).json({ success: false, message: '任务已过期，不能修改完成凭证' });
+  }
 
   const existing = Array.isArray(task.confirm_images) ? task.confirm_images : [];
   const existed = existing.includes(image);
@@ -463,6 +581,10 @@ app.post('/api/tasks/:id/reject', upload.array('image', 9), (req, res) => {
   if (!uid || Number(task.publisher_id) !== uid) {
     cleanupFiles();
     return res.status(403).json({ success: false, message: '仅任务发布者可拒绝完成凭证' });
+  }
+  if (isTaskExpired(task)) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '任务已过期，不能拒绝完成凭证' });
   }
   if (task.taker_id == null || Number(task.taker_id) <= 0) {
     cleanupFiles();
@@ -521,6 +643,10 @@ app.post('/api/tasks/:id/appeal', upload.array('image', 9), (req, res) => {
     cleanupFiles();
     return res.status(403).json({ success: false, message: '仅任务接单者可发起申诉' });
   }
+  if (isTaskExpired(task)) {
+    cleanupFiles();
+    return res.status(400).json({ success: false, message: '任务已过期，不能发起申诉' });
+  }
   if (task.appeal_reason || task.appeal_result || task.status === '申诉中') {
     cleanupFiles();
     return res.status(400).json({ success: false, message: '该任务已申诉过，不能重复申诉' });
@@ -563,6 +689,9 @@ app.post('/api/tasks/:id/appeal/resolve', (req, res) => {
   if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
   if (!uid || Number(task.publisher_id) !== uid) {
     return res.status(403).json({ success: false, message: '仅任务发布者可处理申诉' });
+  }
+  if (isTaskExpired(task)) {
+    return res.status(400).json({ success: false, message: '任务已过期，不能处理申诉' });
   }
   if (task.status !== '申诉中' || task.confirm_status !== '申诉中') {
     return res.status(400).json({ success: false, message: '当前没有待处理的申诉' });
@@ -678,6 +807,8 @@ app.post('/api/tasks/:id/chats', (req, res) => {
   const data = store.readData();
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) return res.status(404).json({ message: '任务不存在' });
+
+  if (isTaskExpired(task)) return res.status(400).json({ message: '任务已过期，不能发送私聊' });
 
   const uid = Number(senderId || 0);
   const { isTaken, isParticipant, publisherId, takerId } = getTaskChatAccess(task, uid);

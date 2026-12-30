@@ -8,6 +8,7 @@ const STATUS_STYLE = {
   '待接单': 'bg-amber-50 text-amber-600 border-amber-100',
   '进行中': 'bg-emerald-50 text-emerald-600 border-emerald-100',
   '已完成': 'bg-gray-100 text-gray-500 border-gray-200',
+  '已过期': 'bg-gray-100 text-gray-400 border-gray-200',
   '已拒绝': 'bg-red-50 text-red-600 border-red-100',
   '申诉中': 'bg-orange-50 text-orange-600 border-orange-100',
 };
@@ -127,7 +128,9 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   }
 
   const status = task.status || '待接单';
-  const isTaken = status !== '待接单' || task.taker_id != null;
+  // 后端对超过 deadline 且未完成接单流程的任务动态返回「已过期」
+  const isExpired = status === '已过期';
+  const isTaken = !isExpired && (status !== '待接单' || task.taker_id != null);
   const isMine = isTaken && Boolean(currentUserId) && Number(task.taker_id) === Number(currentUserId);
   const actionLabel =
     status === '已完成'
@@ -143,13 +146,16 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   const isPublisher = Boolean(currentUserId) && Number(task.publisher_id) === Number(currentUserId);
   const isTaker = Boolean(currentUserId) && task.taker_id != null && Number(task.taker_id) === Number(currentUserId);
   const canChat = isTaken && (isPublisher || isTaker);
+  const canCancelAccept = isTaker && status === '进行中';
+  // 与后端一致：进行中 / 申诉中的任务不允许删除
+  const canDelete = isPublisher && (isExpired || status === '待接单' || status === '已完成' || status === '已拒绝');
   const unreadCount = Number(task.unread_count) || 0;
 
   const rawImages = task.images ?? task.image ?? task.img;
   const taskImages = rawImages ? (Array.isArray(rawImages) ? rawImages.filter(Boolean) : [rawImages]) : [];
 
   const handleTakeTask = async () => {
-    if (isTaken || taking) return;
+    if (isExpired || isTaken || taking) return;
     if (!currentUserId) {
       alert('请先在“我的”页面登录');
       return;
@@ -175,6 +181,49 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
       alert('网络请求失败，请检查后端');
     } finally {
       setTaking(false);
+    }
+  };
+
+  // 发布者删除任务：二次确认，成功后返回列表（列表返回时会重新拉取）
+  const handleDeleteTask = async () => {
+    if (!canDelete) return;
+    if (!window.confirm('确定删除该任务吗？相关私聊与图片将一并清除，且不可恢复。')) return;
+    try {
+      const res = await fetch(`${BASE_URL}/api/tasks/${task.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.message || '删除失败');
+        return;
+      }
+      alert('删除成功');
+      onBack();
+    } catch {
+      alert('网络请求失败，请检查后端');
+    }
+  };
+
+  // 接单者取消接单：二次确认，成功后返回列表，任务恢复待接单
+  const handleCancelAccept = async () => {
+    if (!window.confirm('确定取消接单吗？任务将恢复为待接单，本次接单的完成凭证会被清空。')) return;
+    try {
+      const res = await fetch(`${BASE_URL}/api/tasks/${task.id}/cancel-accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.message || '取消接单失败');
+        return;
+      }
+      alert('已取消接单');
+      onBack();
+    } catch {
+      alert('网络请求失败，请检查后端');
     }
   };
 
@@ -256,6 +305,14 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
               <span className="shrink-0 text-gray-400">发布时间</span>
               <span className="text-gray-600 text-right">{formatDateTime(task.createdAt)}</span>
             </div>
+            {task.deadline && (
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="shrink-0 text-gray-400">截止时间</span>
+                <span className={`text-right ${isExpired ? 'text-red-500' : 'text-gray-600'}`}>
+                  {formatDateTime(task.deadline)}{isExpired ? '（已过期）' : ''}
+                </span>
+              </div>
+            )}
           </div>
         </section>
 
@@ -306,7 +363,15 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
 
       {/* 底部操作区 */}
       <footer className="shrink-0 bg-white border-t border-gray-100 px-4 pt-3 pb-4">
-        {isTaken ? (
+        {isExpired ? (
+          <button
+            type="button"
+            disabled
+            className="w-full h-12 rounded-full text-sm font-bold bg-gray-200 text-gray-400 cursor-not-allowed"
+          >
+            任务已过期，无法接单
+          </button>
+        ) : isTaken ? (
           <>
             <div className="mb-2 flex items-center justify-between gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-4 py-2">
               <span className="text-xs font-medium text-emerald-600">✓ {actionLabel}</span>
@@ -360,10 +425,33 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
           </button>
         )}
 
+        {canCancelAccept && (
+          <button
+            type="button"
+            onClick={handleCancelAccept}
+            className="mt-2 w-full h-10 rounded-full border border-gray-200 text-xs font-medium text-gray-500 hover:bg-gray-50 transition-colors"
+          >
+            取消接单（任务将恢复为待接单）
+          </button>
+        )}
+
+        {isPublisher && (
+          <button
+            type="button"
+            onClick={handleDeleteTask}
+            disabled={!canDelete}
+            title={canDelete ? '' : '进行中或申诉中的任务不能删除'}
+            className="mt-2 w-full h-10 rounded-full border border-red-100 text-xs font-medium text-red-400 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            删除任务
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setShowConfirm(true)}
-          className="mt-2 w-full py-1 text-center text-xs text-gray-400 hover:text-[#D96C4A] transition-colors"
+          disabled={isExpired}
+          className="mt-2 w-full py-1 text-center text-xs text-gray-400 hover:text-[#D96C4A] transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
         >
           去任务确认中心（演示）
         </button>
