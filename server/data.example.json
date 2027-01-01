@@ -2,7 +2,7 @@
   "users": [
     {
       "id": 1,
-      "phone": "13800000001",
+      "student_id": "2026000001",
       "password": "123456",
       "nickname": "A",
       "dorm": "6号楼-666",
@@ -10,7 +10,7 @@
     },
     {
       "id": 2,
-      "phone": "13800000002",
+      "student_id": "2026000002",
       "password": "123456",
       "nickname": "B",
       "dorm": "7号楼-301",
@@ -18,7 +18,7 @@
     },
     {
       "id": 3,
-      "phone": "13800000003",
+      "student_id": "2026000003",
       "password": "123456",
       "nickname": "C",
       "dorm": "8号楼-502",

@@ -132,7 +132,10 @@ export default function CommunityHome({ currentUserId }) {
 
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-bold text-gray-800 truncate">{task.title}</h3>
-                  <p className="text-xs text-gray-500 mt-1 truncate">{task.publisher}</p>
+                  <p className="text-xs text-gray-500 mt-1 truncate">
+                    {task.publisher_name || task.publisher || '未知'}
+                    {task.publisher_dorm ? ` · ${task.publisher_dorm}` : ''}
+                  </p>
                 </div>
 
                 <div className="shrink-0 flex flex-col items-end gap-1">
