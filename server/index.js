@@ -143,15 +143,17 @@ function getTaskChatAccess(task, userId) {
 // 0. 登录
 // ==========================================
 app.post('/api/login', (req, res) => {
-  const { phone, password } = req.body;
-  if (!phone || !password) {
-    return res.status(400).json({ message: '手机号和密码不能为空' });
+  const { student_id, password } = req.body;
+  if (!student_id || !password) {
+    return res.status(400).json({ message: '学号和密码不能为空' });
   }
 
   const users = store.getTable('users');
-  const user = users.find((u) => u.phone === phone && u.password === password);
+  const user = users.find(
+    (u) => String(u.student_id) === String(student_id) && u.password === password
+  );
   if (!user) {
-    return res.status(401).json({ message: '手机号或密码错误' });
+    return res.status(401).json({ message: '学号或密码错误' });
   }
 
   res.json({
@@ -214,6 +216,10 @@ app.get('/api/plaza', (req, res) => {
       return {
         post_id: post.id,
         asset_id: asset.id,
+        user_id: post.user_id,
+        owner_name: owner.nickname,
+        owner_dorm: owner.dorm,
+        owner_credit: owner.credit_score,
         title: asset.title,
         price: asset.price,
         condition: asset.item_condition,
