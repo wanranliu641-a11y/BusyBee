@@ -89,7 +89,7 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
               {item.condition}
             </span>
             <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs font-medium border border-gray-200">
-              来自我的资产库
+              {item.owner_name ? `来自 ${item.owner_name}` : '来自我的资产库'}
             </span>
             <span className="bg-green-50 text-green-600 px-2 py-1 rounded text-xs font-medium border border-green-100">
               支持线下交易
@@ -100,11 +100,11 @@ export default function ItemDetail({ item, onBack, currentUserId }) {
         <div className="bg-white p-4 rounded-2xl shadow-sm mb-3">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 bg-[#D96C4A] rounded-full flex items-center justify-center text-white font-bold text-xl">
-              A
+              {item.owner_name?.[0] || '同'}
             </div>
             <div>
-              <p className="text-sm font-bold text-gray-800">同学A (小蜜蜂)</p>
-              <p className="text-xs text-gray-500 mt-0.5">📍 {item.location} | 信用分 98</p>
+              <p className="text-sm font-bold text-gray-800">{item.owner_name || '未知发布者'}</p>
+              <p className="text-xs text-gray-500 mt-0.5">📍 {item.location} | 信用分 {item.owner_credit ?? 98}</p>
             </div>
           </div>
         </div>

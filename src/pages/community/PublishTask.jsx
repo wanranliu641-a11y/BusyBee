@@ -114,12 +114,10 @@ export default function PublishTask({ currentUserId }) {
       title: form.title.trim(),
       description: details.join('；'),
       reward: form.reward.trim(),
-      publisher: '6号楼-666',
       publisher_id: currentUserId,
       role: 'publisher',
     };
 
-    // 截止时间（选填）：datetime-local 本地时间转 ISO 字符串，不填则任务不过期
     if (form.deadline) {
       const deadlineDate = new Date(form.deadline);
       if (Number.isNaN(deadlineDate.getTime())) return alert('截止时间格式不正确');
@@ -230,7 +228,6 @@ export default function PublishTask({ currentUserId }) {
                 <input type="datetime-local" value={form.deadline} onChange={updateField('deadline')} className={inputClass} />
               </div>
 
-              {/* 任务图片 */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs text-gray-500">任务图片（选填，最多 {MAX_IMAGES} 张）</label>

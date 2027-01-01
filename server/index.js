@@ -14,7 +14,6 @@ app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // 任务分类统一枚举：代取快递 / 拼车拼单 / 问卷/实验 / 其他求助
-// 兼容历史数据/旧前端使用的短分类值
 const LEGACY_TASK_TYPE_MAP = {
   '代取': '代取快递',
   '拼车': '拼车拼单',
@@ -27,8 +26,7 @@ function normalizeTaskType(type) {
   return LEGACY_TASK_TYPE_MAP[value] || value;
 }
 
-// 任务过期判定：deadline 为空视为不过期；仅「待接单 / 进行中」参与过期判断，
-// 已完成 / 已拒绝 / 申诉中保持原状态；过期只动态计算，不写回存储，重启后行为一致
+// 任务过期判定
 function isTaskExpired(task) {
   if (!task || !task.deadline) return false;
   if (task.status !== '待接单' && task.status !== '进行中') return false;
@@ -36,7 +34,7 @@ function isTaskExpired(task) {
   return !Number.isNaN(time) && time < Date.now();
 }
 
-// 统一任务返回结构：补齐图片字段与确认/申诉字段，兼容旧数据
+// 统一任务返回结构
 function normalizeTask(task) {
   if (!task) return task;
   const images = Array.isArray(task.images)
@@ -65,7 +63,6 @@ function normalizeTask(task) {
   };
 }
 
-// 统一私聊消息结构：历史消息缺少 is_read 时按已读处理，新消息显式写 false
 function normalizeChat(chat) {
   if (!chat) return chat;
   return {
@@ -79,7 +76,6 @@ function isChatUnread(chat) {
   return chat.is_read === false;
 }
 
-// 统计某用户在各任务下的未读私聊数量：{ [taskId]: count }
 function buildUnreadMap(chats, userId) {
   const map = {};
   if (!userId) return map;
@@ -102,7 +98,17 @@ function attachUnread(task, unreadMap) {
   return { ...normalized, unread_count: count };
 }
 
-// 合并 multer 上传图片与 body.images 传入的图片路径
+// 给任务补发布者昵称/宿舍
+function attachPublisher(task, userMap) {
+  if (!task) return task;
+  const owner = userMap ? userMap.get(Number(task.publisher_id)) : null;
+  return {
+    ...task,
+    publisher_name: owner?.nickname || '',
+    publisher_dorm: owner?.dorm || '',
+  };
+}
+
 function collectUploadedImagePaths(files, bodyImages) {
   const fromFiles = (Array.isArray(files) ? files : []).map((file) => `/uploads/${file.filename}`);
   let fromBody = [];
@@ -122,7 +128,6 @@ function collectUploadedImagePaths(files, bodyImages) {
   ];
 }
 
-// 删除已上传的确认图片
 function removeUploadFile(imagePath) {
   if (typeof imagePath !== 'string' || !imagePath.startsWith('/uploads/')) return;
   const fileName = path.basename(imagePath);
@@ -130,7 +135,6 @@ function removeUploadFile(imagePath) {
   fs.unlink(path.join(__dirname, 'uploads', fileName), () => {});
 }
 
-// 任务私聊权限
 function getTaskChatAccess(task, userId) {
   const publisherId = Number(task.publisher_id);
   const takerId = task.taker_id != null ? Number(task.taker_id) : null;
@@ -140,18 +144,20 @@ function getTaskChatAccess(task, userId) {
 }
 
 // ==========================================
-// 0. 登录
+// 0. 登录（学号 + 密码）
 // ==========================================
 app.post('/api/login', (req, res) => {
-  const { phone, password } = req.body;
-  if (!phone || !password) {
-    return res.status(400).json({ message: '手机号和密码不能为空' });
+  const { student_id, password } = req.body;
+  if (!student_id || !password) {
+    return res.status(400).json({ message: '学号和密码不能为空' });
   }
 
   const users = store.getTable('users');
-  const user = users.find((u) => u.phone === phone && u.password === password);
+  const user = users.find(
+    (u) => String(u.student_id) === String(student_id) && u.password === password
+  );
   if (!user) {
-    return res.status(401).json({ message: '手机号或密码错误' });
+    return res.status(401).json({ message: '学号或密码错误' });
   }
 
   res.json({
@@ -192,7 +198,7 @@ app.put('/api/user/info', (req, res) => {
 });
 
 // ==========================================
-// 3. 广场列表接口（支持搜索 + 分类过滤）
+// 3. 广场列表接口
 // ==========================================
 app.get('/api/plaza', (req, res) => {
   const { category, keyword } = req.query;
@@ -214,6 +220,10 @@ app.get('/api/plaza', (req, res) => {
       return {
         post_id: post.id,
         asset_id: asset.id,
+        user_id: post.user_id,
+        owner_name: owner.nickname,
+        owner_dorm: owner.dorm,
+        owner_credit: owner.credit_score,
         title: asset.title,
         price: asset.price,
         condition: asset.item_condition,
@@ -229,7 +239,7 @@ app.get('/api/plaza', (req, res) => {
 });
 
 // ==========================================
-// 4. 录入物品（选去向 + 图片上传 + userId + description）
+// 4. 录入物品
 // ==========================================
 app.post('/api/assets', upload.single('image'), (req, res) => {
   const { title, price, category, item_condition, publishOption, userId, description } = req.body;
@@ -325,6 +335,7 @@ app.get('/api/my/records', (req, res) => {
   const userId = Number(req.query.userId || 1);
   const data = store.readData();
   const tasks = data.tasks;
+  const userMap = new Map(data.users.map((u) => [u.id, u]));
   const unreadMap = buildUnreadMap(data.chats, userId);
 
   const published = tasks
@@ -335,8 +346,8 @@ app.get('/api/my/records', (req, res) => {
     .sort((a, b) => b.id - a.id);
 
   res.json({
-    published: published.map((t) => attachUnread(t, unreadMap)),
-    taken: taken.map((t) => attachUnread(t, unreadMap)),
+    published: published.map((t) => attachPublisher(attachUnread(t, unreadMap), userMap)),
+    taken: taken.map((t) => attachPublisher(attachUnread(t, unreadMap), userMap)),
   });
 });
 
@@ -348,15 +359,20 @@ app.get('/api/tasks', (req, res) => {
   const userId = Number(req.query.userId || req.query.viewerId || 0);
   const data = store.readData();
   const tasks = data.tasks;
+  const userMap = new Map(data.users.map((u) => [u.id, u]));
   const unreadMap = buildUnreadMap(data.chats, userId);
   const requestedType = normalizeTaskType(type);
-  // 大厅列表默认不展示已过期任务；我的记录 / 详情仍会返回并标记「已过期」
+
   const results = (
     requestedType && requestedType !== '全部'
       ? tasks.filter((t) => normalizeTaskType(t.type) === requestedType)
       : tasks
   ).filter((t) => !isTaskExpired(t));
-  res.json({ code: 200, data: results.map((t) => attachUnread(t, unreadMap)) });
+
+  res.json({
+    code: 200,
+    data: results.map((t) => attachPublisher(attachUnread(t, unreadMap), userMap)),
+  });
 });
 
 app.get('/api/tasks/:id', (req, res) => {
@@ -365,19 +381,22 @@ app.get('/api/tasks/:id', (req, res) => {
   const data = store.readData();
   const task = data.tasks.find((t) => t.id === taskId);
   if (!task) return res.status(404).json({ message: '任务不存在' });
+  const userMap = new Map(data.users.map((u) => [u.id, u]));
   const unreadMap = buildUnreadMap(data.chats, userId);
-  res.json({ code: 200, data: attachUnread(task, unreadMap) });
+  res.json({
+    code: 200,
+    data: attachPublisher(attachUnread(task, unreadMap), userMap),
+  });
 });
 
 app.post('/api/tasks', upload.array('image', 9), (req, res) => {
-  const { type, title, description, reward, publisher, publisher_id } = req.body || {};
+  const { type, title, description, reward, publisher_id } = req.body || {};
   const files = Array.isArray(req.files) ? req.files : [];
   if (!type || !title) {
     files.forEach((file) => removeUploadFile(`/uploads/${file.filename}`));
     return res.status(400).json({ message: '类型和标题不能为空' });
   }
 
-  // 截止时间：选填，ISO 时间字符串；不填表示不过期
   let deadline = null;
   if (req.body.deadline) {
     const deadlineDate = new Date(req.body.deadline);
@@ -398,7 +417,6 @@ app.post('/api/tasks', upload.array('image', 9), (req, res) => {
     title,
     description: description || '',
     reward: reward || '',
-    publisher: publisher || '6号楼-666',
     publisher_id: Number(publisher_id || 1),
     status: '待接单',
     role: 'publisher',
@@ -435,7 +453,6 @@ app.put('/api/tasks/:id/take', (req, res) => {
   res.json({ success: true });
 });
 
-// 发布者删除自己的任务：进行中 / 申诉中不可删除；删除时清理关联私聊与上传图片
 app.delete('/api/tasks/:id', (req, res) => {
   const taskId = Number(req.params.id);
   const uid = Number(req.body?.userId || req.query.userId || 0);
@@ -452,12 +469,10 @@ app.delete('/api/tasks/:id', (req, res) => {
     return res.status(400).json({ success: false, message: '进行中或申诉中的任务不能删除' });
   }
 
-  // 清理该任务的全部私聊（含未读），避免孤儿数据
   data.chats = data.chats.filter((c) => Number(c.task_id) !== taskId);
   data.tasks = data.tasks.filter((t) => t.id !== taskId);
   store.writeData(data);
 
-  // 清理该任务的上传图片文件
   const images = [
     ...(Array.isArray(task.images) ? task.images : []),
     ...(Array.isArray(task.confirm_images) ? task.confirm_images : []),
@@ -469,8 +484,6 @@ app.delete('/api/tasks/:id', (req, res) => {
   res.json({ success: true, message: '删除成功' });
 });
 
-// 接单者取消接单：任务恢复待接单，清空本次接单的完成凭证；历史私聊保留，
-// 取消后原接单者不再是参与者，按现有权限逻辑自动失去私聊入口
 app.post('/api/tasks/:id/cancel-accept', (req, res) => {
   const taskId = Number(req.params.id);
   const uid = Number(req.body?.userId || 0);
@@ -562,7 +575,7 @@ app.delete('/api/tasks/:id/confirm-images', (req, res) => {
 });
 
 // ==========================================
-// 9.1 确认流程：发布者拒绝凭证 / 接单者申诉 / 发布者处理申诉
+// 9.1 确认流程：拒绝 / 申诉 / 处理申诉
 // ==========================================
 app.post('/api/tasks/:id/reject', upload.array('image', 9), (req, res) => {
   const taskId = Number(req.params.id);
@@ -734,7 +747,6 @@ app.get('/api/tasks/:id/chats', (req, res) => {
   if (!isTaken) return res.status(403).json({ message: '任务尚未接单，暂不能私聊' });
   if (!isParticipant) return res.status(403).json({ message: '无权查看该任务私聊' });
 
-  // 拉取消息时将发给当前用户（viewerId）的消息标记为已读
   let changed = false;
   const now = new Date().toISOString();
   data.chats.forEach((c) => {
@@ -757,7 +769,6 @@ app.get('/api/tasks/:id/chats', (req, res) => {
   res.json(chats);
 });
 
-// 某用户所有任务的未读私聊数（按 task_id 分组）
 app.get('/api/chats/unread', (req, res) => {
   const userId = Number(req.query.userId || 0);
   if (!userId) return res.status(400).json({ message: '缺少 userId' });
@@ -767,7 +778,6 @@ app.get('/api/chats/unread', (req, res) => {
   res.json({ total, by_task: byTask });
 });
 
-// 显式标记某任务下发给当前用户的私聊为已读
 app.post('/api/chats/:taskId/read', (req, res) => {
   const taskId = Number(req.params.taskId);
   const userId = Number(req.body?.userId || 0);
@@ -832,7 +842,7 @@ app.post('/api/tasks/:id/chats', (req, res) => {
 });
 
 // ==========================================
-// 10. 留言板接口（多用户 + 隐私隔离）
+// 10. 留言板接口
 // ==========================================
 app.get('/api/messages/:assetId', (req, res) => {
   const assetId = Number(req.params.assetId);

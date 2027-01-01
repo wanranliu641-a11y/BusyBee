@@ -38,7 +38,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   const task = latestTask || initialTask;
   const takerId = task?.taker_id != null ? Number(task.taker_id) : null;
 
-  // 拉取最新任务状态（确认 / 拒绝 / 申诉结果）
   useEffect(() => {
     const id = initialTask?.id;
     if (!id) return;
@@ -128,7 +127,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   }
 
   const status = task.status || '待接单';
-  // 后端对超过 deadline 且未完成接单流程的任务动态返回「已过期」
   const isExpired = status === '已过期';
   const isTaken = !isExpired && (status !== '待接单' || task.taker_id != null);
   const isMine = isTaken && Boolean(currentUserId) && Number(task.taker_id) === Number(currentUserId);
@@ -147,7 +145,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
   const isTaker = Boolean(currentUserId) && task.taker_id != null && Number(task.taker_id) === Number(currentUserId);
   const canChat = isTaken && (isPublisher || isTaker);
   const canCancelAccept = isTaker && status === '进行中';
-  // 与后端一致：进行中 / 申诉中的任务不允许删除
   const canDelete = isPublisher && (isExpired || status === '待接单' || status === '已完成' || status === '已拒绝');
   const unreadCount = Number(task.unread_count) || 0;
 
@@ -184,7 +181,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
     }
   };
 
-  // 发布者删除任务：二次确认，成功后返回列表（列表返回时会重新拉取）
   const handleDeleteTask = async () => {
     if (!canDelete) return;
     if (!window.confirm('确定删除该任务吗？相关私聊与图片将一并清除，且不可恢复。')) return;
@@ -206,7 +202,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
     }
   };
 
-  // 接单者取消接单：二次确认，成功后返回列表，任务恢复待接单
   const handleCancelAccept = async () => {
     if (!window.confirm('确定取消接单吗？任务将恢复为待接单，本次接单的完成凭证会被清空。')) return;
     try {
@@ -227,9 +222,11 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
     }
   };
 
+  const publisherDisplay = task.publisher_name || task.publisher || '未知';
+  const publisherDorm = task.publisher_dorm || '';
+
   return (
     <div className="flex flex-col h-full bg-[#FDFBF7]">
-      {/* 顶部导航 */}
       <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 shrink-0">
         <div className="w-16 shrink-0">
           <button
@@ -246,9 +243,7 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
         <span className="w-16 shrink-0" aria-hidden="true" />
       </div>
 
-      {/* 内容区 */}
       <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-        {/* 任务概览：类型标签 / 状态 / 标题 / 悬赏 / 发布者 / 时间 */}
         <section className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="bg-orange-50 text-[#D96C4A] text-xs font-medium px-2.5 py-1 rounded-lg">
@@ -277,11 +272,14 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
           <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 shrink-0 rounded-full bg-[#D96C4A] text-white text-sm font-bold flex items-center justify-center">
-                {task.publisher?.[0] || '发'}
+                {publisherDisplay?.[0] || '发'}
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-gray-400">发布者</p>
-                <p className="text-sm font-medium text-gray-700 mt-0.5 truncate">{task.publisher || '未知'}</p>
+                <p className="text-sm font-medium text-gray-700 mt-0.5 truncate">
+                  {publisherDisplay}
+                  {publisherDorm ? `（${publisherDorm}）` : ''}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -316,7 +314,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
           </div>
         </section>
 
-        {/* 任务描述 */}
         <section className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
           <h2 className="text-sm font-bold text-gray-800 mb-2">任务描述</h2>
           <p className="text-sm text-gray-600 leading-6 whitespace-pre-wrap break-words">
@@ -324,7 +321,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
           </p>
         </section>
 
-        {/* 任务图片（没有图片时不显示该区域） */}
         {taskImages.length > 0 && (
           <section className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
             <div className="flex items-center justify-between mb-2">
@@ -353,7 +349,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
           </section>
         )}
 
-        {/* 拒绝 / 申诉记录与操作 */}
         <TaskAppealPanel
           task={task}
           currentUserId={currentUserId}
@@ -361,7 +356,6 @@ export default function TaskDetail({ task: initialTask, onBack, currentUserId })
         />
       </main>
 
-      {/* 底部操作区 */}
       <footer className="shrink-0 bg-white border-t border-gray-100 px-4 pt-3 pb-4">
         {isExpired ? (
           <button

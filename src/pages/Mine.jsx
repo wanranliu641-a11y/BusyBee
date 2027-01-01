@@ -28,7 +28,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
   const [detailTask, setDetailTask] = useState(null);
   const [appealTask, setAppealTask] = useState(null);
 
-  const [phone, setPhone] = useState('');
+  const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -73,15 +73,15 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
     e.preventDefault();
     setLoginError('');
 
-    if (!phone.trim() || !password.trim()) {
-      setLoginError('请输入手机号和密码');
+    if (!studentId.trim() || !password.trim()) {
+      setLoginError('请输入学号和密码');
       return;
     }
 
     fetch(`${BASE_URL}/api/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: phone.trim(), password: password.trim() })
+      body: JSON.stringify({ student_id: studentId.trim(), password: password.trim() })
     })
       .then(res => res.json().then(data => ({ ok: res.ok, data })))
       .then(({ ok, data }) => {
@@ -90,7 +90,7 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
           return;
         }
         onLogin(data.user);
-        setPhone('');
+        setStudentId('');
         setPassword('');
       })
       .catch(() => setLoginError('网络错误，请检查后端是否启动'));
@@ -102,10 +102,10 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
         <h2 className="text-lg font-bold text-gray-800 text-center">登录 BusyBee</h2>
         <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3">
           <input
-            type="tel"
-            value={phone}
-            onChange={e => setPhone(e.target.value)}
-            placeholder="手机号"
+            type="text"
+            value={studentId}
+            onChange={e => setStudentId(e.target.value)}
+            placeholder="学号"
             className="w-full bg-white border border-gray-200 rounded-lg px-4 py-2 text-sm outline-none focus:border-[#D96C4A]"
           />
           <input
@@ -126,9 +126,9 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
 
         <div className="text-xs text-gray-400 text-center leading-relaxed">
           测试账号（密码都是 123456）：<br />
-          13800000001（A）<br />
-          13800000002（B）<br />
-          13800000003（C）
+          2026000001（A）<br />
+          2026000002（B）<br />
+          2026000003（C）
         </div>
       </div>
     );
@@ -304,60 +304,60 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
                 records.published.map((rec) => {
                   const unreadCount = Number(rec.unread_count) || 0;
                   return (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    key={rec.id}
-                    onClick={() => setDetailTask(rec)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setDetailTask(rec);
-                      }
-                    }}
-                    className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
-                  >
-                    <div className="flex gap-3 items-center min-w-0">
-                      <span
-                        className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
-                          TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
-                        }`}
-                      >
-                        {rec.type}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">悬赏: ¥{rec.reward}</p>
-                        {rec.reject_reason && (
-                          <p className="text-[11px] text-red-500 mt-1 truncate">
-                            拒绝原因：{rec.reject_reason}
-                          </p>
-                        )}
-                        {rec.appeal_reason && (
-                          <p className="text-[11px] text-orange-500 mt-1 truncate">
-                            申诉说明：{rec.appeal_reason}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      {unreadCount > 0 && (
-                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
-                          {unreadCount > 99 ? '99+' : unreadCount}
-                        </span>
-                      )}
-                      <div className="flex items-center gap-2">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      key={rec.id}
+                      onClick={() => setDetailTask(rec)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setDetailTask(rec);
+                        }
+                      }}
+                      className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+                    >
+                      <div className="flex gap-3 items-center min-w-0">
                         <span
-                          className={`text-xs font-bold ${
-                            STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                          className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
+                            TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
                           }`}
                         >
-                          {rec.status}
+                          {rec.type}
                         </span>
-                        <span className="text-gray-300 text-sm">›</span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
+                          <p className="text-xs text-gray-400 mt-0.5">悬赏: ¥{rec.reward}</p>
+                          {rec.reject_reason && (
+                            <p className="text-[11px] text-red-500 mt-1 truncate">
+                              拒绝原因：{rec.reject_reason}
+                            </p>
+                          )}
+                          {rec.appeal_reason && (
+                            <p className="text-[11px] text-orange-500 mt-1 truncate">
+                              申诉说明：{rec.appeal_reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {unreadCount > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-xs font-bold ${
+                              STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                          <span className="text-gray-300 text-sm">›</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
                   );
                 })
               )}
@@ -373,74 +373,74 @@ export default function Mine({ onAddClick, currentUser, onLogin, onLogout }) {
                 records.taken.map((rec) => {
                   const unreadCount = Number(rec.unread_count) || 0;
                   return (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    key={rec.id}
-                    onClick={() => setDetailTask(rec)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setDetailTask(rec);
-                      }
-                    }}
-                    className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
-                  >
-                    <div className="flex gap-3 items-center min-w-0">
-                      <span
-                        className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
-                          TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
-                        }`}
-                      >
-                        {rec.type}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">报酬: ¥{rec.reward}</p>
-                        {rec.reject_reason && (
-                          <p className="text-[11px] text-red-500 mt-1 truncate">
-                            拒绝原因：{rec.reject_reason}
-                          </p>
-                        )}
-                        {rec.appeal_reason && (
-                          <p className="text-[11px] text-orange-500 mt-1 truncate">
-                            申诉说明：{rec.appeal_reason}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      {unreadCount > 0 && (
-                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
-                          {unreadCount > 99 ? '99+' : unreadCount}
-                        </span>
-                      )}
-                      <div className="flex items-center gap-2">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      key={rec.id}
+                      onClick={() => setDetailTask(rec)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setDetailTask(rec);
+                        }
+                      }}
+                      className="w-full text-left bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+                    >
+                      <div className="flex gap-3 items-center min-w-0">
                         <span
-                          className={`text-xs font-bold ${
-                            STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                          className={`shrink-0 text-xs px-2 py-1 rounded font-medium ${
+                            TASK_COLOR_MAP[rec.type] || TASK_COLOR_MAP['default']
                           }`}
                         >
-                          {rec.status}
+                          {rec.type}
                         </span>
-                        {rec.status === '已拒绝' &&
-                          (rec.confirm_status || '') === '已拒绝' &&
-                          !rec.appeal_reason && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setAppealTask(rec);
-                              }}
-                              className="h-8 px-3 rounded-full bg-[#D96C4A] text-white text-xs font-bold shadow-sm hover:bg-[#c45a3b] transition-colors"
-                            >
-                              申诉
-                            </button>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-gray-800 truncate">{rec.title}</p>
+                          <p className="text-xs text-gray-400 mt-0.5">报酬: ¥{rec.reward}</p>
+                          {rec.reject_reason && (
+                            <p className="text-[11px] text-red-500 mt-1 truncate">
+                              拒绝原因：{rec.reject_reason}
+                            </p>
                           )}
-                        <span className="text-gray-300 text-sm">›</span>
+                          {rec.appeal_reason && (
+                            <p className="text-[11px] text-orange-500 mt-1 truncate">
+                              申诉说明：{rec.appeal_reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {unreadCount > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-xs font-bold ${
+                              STATUS_TEXT_CLASS[rec.status] || 'text-[#D96C4A]'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                          {rec.status === '已拒绝' &&
+                            (rec.confirm_status || '') === '已拒绝' &&
+                            !rec.appeal_reason && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setAppealTask(rec);
+                                }}
+                                className="h-8 px-3 rounded-full bg-[#D96C4A] text-white text-xs font-bold shadow-sm hover:bg-[#c45a3b] transition-colors"
+                              >
+                                申诉
+                              </button>
+                            )}
+                          <span className="text-gray-300 text-sm">›</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
                   );
                 })
               )}

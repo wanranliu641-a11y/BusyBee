@@ -92,7 +92,7 @@ export default function Plaza({ onItemClick }) {
                     </span>
                   )}
                   <span className="absolute top-2 left-2 bg-black/50 text-white text-[10px] px-2 py-0.5 rounded-full backdrop-blur-sm">
-                    来自我的资产库
+                    {item.owner_name || '同学'}
                   </span>
                 </div>
 
